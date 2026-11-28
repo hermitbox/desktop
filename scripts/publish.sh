@@ -48,6 +48,7 @@ target() {
     *setup.exe) echo "windows-x86_64-exe Hermitbox-$version-x86_64-setup.exe" ;;
   esac
 }
+root=$(pwd)
 cd "$dir"
 files='[]'
 : > SHA512SUMS
@@ -57,8 +58,18 @@ for f in *; do
   sum=$(sha512sum "$f" | cut -d' ' -f1)
   printf '%s  %s\n' "$sum" "$2" >> SHA512SUMS
   put "$f" "$2"
-  files=$(printf '%s' "$files" | jq --arg id "$1" --arg u "$base/desktop/$version/$2" --arg s "$sum" --argjson b "$(wc -c < "$f")" \
-    '. + [{id: $id, url: $u, bytes: $b, sha512: $s}]')
+  entry=$(jq -n --arg id "$1" --arg u "$base/desktop/$version/$2" --arg s "$sum" --argjson b "$(wc -c < "$f")" \
+    '{id: $id, url: $u, bytes: $b, sha512: $s}')
+  # With the desktop's ML-DSA-65 key (the release environment's secret), each file gets a statement
+  # (product, version, target, SHA-512) and its signature; without it, none, and the page says so.
+  if [ -n "${DESKTOP_SIGNING_KEY:-}" ]; then
+    printf 'hermitbox-desktop release\n%s\n%s\n%s\n' "$version" "$1" "$sum" > "$2.statement"
+    bun "$root/scripts/sign-statement.ts" "$2.statement" "$2.statement.sig"
+    put "$2.statement" "$2.statement"
+    put "$2.statement.sig" "$2.statement.sig"
+    entry=$(printf '%s' "$entry" | jq --arg st "$base/desktop/$version/$2.statement" '. + {statement: $st, signature: ($st + ".sig")}')
+  fi
+  files=$(printf '%s' "$files" | jq --argjson e "$entry" '. + [$e]')
   echo "published $2"
 done
 tests='{}'
@@ -69,6 +80,7 @@ for r in self-test-*.json; do
     '. + {($n | rtrimstr(".json")): {ok: $v[0].ok, launchToShellMs: $v[0].launchToShellMs, totalMs: $v[0].totalMs}}')
 done
 put SHA512SUMS SHA512SUMS
+[ -f "$root/keys/desktop-release.pem" ] && put "$root/keys/desktop-release.pem" desktop-release.pem
 jq -n --arg v "$version" --arg c "${GITHUB_SHA:-}" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson f "$files" --argjson s "$tests" \
   '{version: $v, commit: $c, publishedAt: $t, files: $f, selfTests: $s}' > downloads.json
 curl -fsS --retry 3 -X PUT -H "Authorization: Bearer $(token)" -H 'content-type: application/json' --data-binary @downloads.json "$base/desktop/downloads.json"

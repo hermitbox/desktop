@@ -207,6 +207,9 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # The desktop's ML-DSA-65 signing key is this environment's secret; until it is set, packages
+    # publish with their SHA-512 alone.
+    environment: release
     permissions:
       contents: read
       id-token: write
@@ -219,5 +222,10 @@ jobs:
           pattern: '{app-*,self-test-*}'
           path: dist
           merge-multiple: true
-      - name: Upload, then point latest at this build
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Upload, then point downloads.json at this version
+        env:
+          DESKTOP_SIGNING_KEY: ${{ secrets.HERMITBOXD_RELEASE_KEY }}
         run: sh scripts/publish.sh dist
