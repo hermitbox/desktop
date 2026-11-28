@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 /**
- * dl.hbx.sh: Hermitbox Desktop's downloads. Reads are public: `/desktop/latest.json` names the
- * newest build and `/desktop/builds/<commit>/<file>` serves its files from R2. Writes come only
- * from hermitbox/desktop's Build workflow on a push to main, proved by GitHub's OIDC token for this
- * audience; a build's files are written once and never replaced, and only latest.json moves.
+ * dl.hbx.sh: Hermitbox Desktop's downloads. Reads are public: `/desktop/downloads.json` lists the
+ * newest version's files (the shape hermitbox.dev's download page reads) and `/desktop/<version>/<file>`
+ * serves them from R2. Writes come only from hermitbox/desktop's Build workflow on a push to main,
+ * proved by GitHub's OIDC token for this audience; a version's files are written once and never
+ * replaced, and only downloads.json moves.
  * Everything else is the download page, from static assets. Not for anything but the app's files.
  */
 import { createRemoteJWKSet, jwtVerify } from 'jose'
@@ -21,8 +22,8 @@ export const WRITER = {
   ref: 'refs/heads/main',
   workflow: 'hermitbox/desktop/.github/workflows/build.yml@refs/heads/main',
 }
-const BUILD = /^\/desktop\/builds\/([0-9a-f]{40})\/([A-Za-z0-9._+-]{1,200})$/
-const LATEST = '/desktop/latest.json'
+const BUILD = /^\/desktop\/(\d+\.\d+\.\d+)\/([A-Za-z0-9._+-]{1,200})$/
+const LATEST = '/desktop/downloads.json'
 
 /** Whether a token's claims are those of the one workflow that may publish. */
 export function mayWrite(claims: Record<string, unknown>) {
@@ -42,6 +43,8 @@ const TYPES: Record<string, string> = {
   dmg: 'application/x-apple-diskimage',
   exe: 'application/vnd.microsoft.portable-executable',
   txt: 'text/plain; charset=utf-8',
+  statement: 'text/plain; charset=utf-8',
+  sig: 'application/octet-stream',
 }
 const type = (name: string) => TYPES[name.split('.').pop() ?? ''] ?? 'application/octet-stream'
 
@@ -78,7 +81,7 @@ export default {
     if (request.method !== 'PUT') return new Response('Method not allowed\n', { status: 405, headers: { allow: 'GET, HEAD, PUT' } })
     if (!(await writer(request))) return new Response('Only hermitbox/desktop main builds publish here\n', { status: 403 })
     const key = path.slice(1)
-    if (build && (await env.FILES.head(key))) return new Response('Already published; a build never changes\n', { status: 409 })
+    if (build && (await env.FILES.head(key))) return new Response('Already published; a version never changes\n', { status: 409 })
     // Large files go in parts (a request body has a size limit): ?uploads starts, ?upload=&part=
     // sends one part, ?upload=&complete with the parts' list finishes.
     const upload = url.searchParams.get('upload')

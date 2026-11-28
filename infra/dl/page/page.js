@@ -1,10 +1,11 @@
-// The download page: reads /desktop/latest.json and lists each platform's files with their SHA-256.
+// The download page: reads /desktop/downloads.json and lists each platform's files with their SHA-512.
 ;(async () => {
+  // [id prefix, title, note, { id: label }]: ids as hermitbox.dev's download page names them.
   const PLATFORMS = [
-    ['linux', 'x86_64', 'Linux', 'AppImage for any distribution; .deb and .rpm for your package manager'],
-    ['macos', 'aarch64', 'macOS, Apple silicon', 'macOS 13 or later'],
-    ['macos', 'x86_64', 'macOS, Intel', 'macOS 13 or later'],
-    ['windows', 'x86_64', 'Windows', 'Windows 10 or 11 with WSL2'],
+    ['linux-x86_64', 'Linux', 'AppImage for any distribution; .deb and .rpm for your package manager', { appimage: 'AppImage', deb: '.deb', rpm: '.rpm' }],
+    ['macos-aarch64', 'macOS, Apple silicon', 'macOS 13 or later', { dmg: '.dmg' }],
+    ['macos-x86_64', 'macOS, Intel', 'macOS 13 or later', { dmg: '.dmg' }],
+    ['windows-x86_64', 'Windows', 'Windows 10 or 11 with WSL2', { exe: 'installer' }],
   ]
   const AGENTS = [
     ['Claude', 'https://docs.hermitbox.dev/connect/mcp/claude'],
@@ -33,17 +34,17 @@
   for (const [name, href] of AGENTS) targets.append(el('a', { class: 'hb-agent__target', href }, plug(), el('small', {}, 'add to'), name))
   const mb = (n) => `${(n / 1048576).toFixed(0)} MB`
   try {
-    const latest = await (await fetch('/desktop/latest.json', { cache: 'no-cache' })).json()
-    document.getElementById('build').textContent = `Version ${latest.version}, built ${new Date(latest.publishedAt).toUTCString()} from ${latest.commit.slice(0, 7)}.`
-    document.getElementById('sums').href = `/desktop/builds/${latest.commit}/SHA256SUMS`
+    const list = await (await fetch('/desktop/downloads.json', { cache: 'no-cache' })).json()
+    document.getElementById('build').textContent = `Version ${list.version}${list.publishedAt ? `, published ${new Date(list.publishedAt).toUTCString()}` : ''}.`
+    document.getElementById('sums').href = `/desktop/${list.version}/SHA512SUMS`
     const cards = document.getElementById('cards')
-    for (const [os, arch, title, note] of PLATFORMS) {
-      const files = latest.files.filter((f) => f.os === os && f.arch === arch)
+    for (const [prefix, title, note, kinds] of PLATFORMS) {
+      const files = list.files.filter((f) => f.id.startsWith(`${prefix}-`) && f.url.startsWith('https://dl.hbx.sh/'))
       const body = el('div', { class: 'hb-card__body' }, el('p', { class: 'muted', style: 'margin:0' }, note))
       for (const f of files) {
         body.append(el('div', { class: 'file' },
-          el('a', { class: `hb-btn ${f === files[0] ? 'hb-btn--primary' : 'hb-btn--secondary'}`, href: `/desktop/builds/${latest.commit}/${f.name}` }, `Download ${f.kind} · ${mb(f.size)}`),
-          el('span', { class: 'sum' }, `sha256 ${f.sha256}`)))
+          el('a', { class: `hb-btn ${f === files[0] ? 'hb-btn--primary' : 'hb-btn--secondary'}`, href: f.url }, `Download ${kinds[f.id.slice(prefix.length + 1)] ?? ''} · ${mb(f.bytes)}`),
+          el('span', { class: 'sum' }, `sha512 ${f.sha512}`)))
       }
       if (!files.length) body.append(el('p', { class: 'muted' }, 'No build for this machine yet.'))
       cards.append(el('div', { class: 'hb-card' }, el('div', { class: 'hb-card__bar' }, el('span', {}, title), el('b', {}, files.length ? 'ready' : 'none')), body))

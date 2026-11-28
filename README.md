@@ -13,7 +13,7 @@ connects your AI agent (Claude, Cursor, VS Code, Codex) in one click.
 
 The macOS and Windows builds are not signed by Apple or Microsoft: open them once with
 **Open Anyway** (macOS, System Settings › Privacy & Security) or **More info › Run anyway**
-(Windows SmartScreen). Each download's SHA-256 is on [dl.hbx.sh](https://dl.hbx.sh).
+(Windows SmartScreen). Each download's SHA-512 is on [dl.hbx.sh](https://dl.hbx.sh).
 
 ## Or skip the window
 

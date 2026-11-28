@@ -152,7 +152,7 @@ jobs:
             macos-*) codesign --verify --deep --strict --verbose=2 src-tauri/target/release/bundle/macos/Hermitbox.app
                      codesign -dvv src-tauri/target/release/bundle/macos/Hermitbox.app 2>&1 | grep -E 'Signature=adhoc|Identifier' ;;
             windows-x64) pwsh -NoProfile -Command 'Get-ChildItem dist/*.exe, src-tauri/target/release/hermitbox-desktop.exe | ForEach-Object { $s = Get-AuthenticodeSignature $_; "$($_.Name): $($s.SignerCertificate.Subject) $($s.Status)"; if (-not $s.SignerCertificate) { exit 1 } }' ;;
-            *) echo "Linux packages carry no platform signature; dl.hbx.sh lists their SHA-256" ;;
+            *) echo "Linux packages carry no platform signature; dl.hbx.sh lists their SHA-512" ;;
           esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
