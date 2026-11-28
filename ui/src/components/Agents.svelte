@@ -5,6 +5,7 @@
    * credentials. */
   import { onMount, tick } from 'svelte'
   import { type AgentRow, agentConnect, agentDisconnect, agentsList, mcpServer } from '../lib/bridge'
+  import { bindCopyText } from '../lib/copy'
   import Icon from '../lib/Icon.svelte'
   import { AGENT_PROMPT, COPY_PROMPT, INSTALL_LINE } from '../lib/icons'
 
@@ -19,7 +20,7 @@
     const s = await mcpServer()
     server = JSON.stringify({ mcpServers: { hermitbox: { command: s.command, args: s.args, ...(s.env.length ? { env: Object.fromEntries(s.env) } : {}) } } }, null, 2)
     await tick()
-    ;(window as unknown as { Hermitbox?: { bindCopy: (el: HTMLElement) => void } }).Hermitbox?.bindCopy(panel)
+    bindCopyText(panel)
   }
   onMount(load)
 
@@ -79,8 +80,8 @@
   <p class="muted" style="margin:0">Hermitbox is running on this machine. Connect the agents you use, or let one set itself up.</p>
 
   <div class="hb-agent hb-agent--compact">
-    <div class="hb-agent__row"><span class="hb-agent__label">run it yourself</span><div class="hb-agent__cmd"><code><span class="p">$</span>{INSTALL_LINE}</code><button class="hb-agent__copy" data-copy={INSTALL_LINE}><Icon name="copy" /><span>copy</span></button></div></div>
-    <div class="hb-agent__row"><span class="hb-agent__label">or ask your agent</span><div class="hb-agent__prompt"><q>{COPY_PROMPT}</q><button class="hb-agent__copy hb-agent__copy--primary" data-copy={AGENT_PROMPT}><Icon name="copy" /><span>copy prompt</span></button></div></div>
+    <div class="hb-agent__row"><span class="hb-agent__label">run it yourself</span><div class="hb-agent__cmd"><code><span class="p">$</span>{INSTALL_LINE}</code><button type="button" class="hb-agent__copy" data-copy-text={INSTALL_LINE} aria-label="Copy the install line"><Icon name="copy" /><span>copy</span></button></div></div>
+    <div class="hb-agent__row"><span class="hb-agent__label">or ask your agent</span><div class="hb-agent__prompt"><q>{COPY_PROMPT}</q><button type="button" class="hb-agent__copy hb-agent__copy--primary" data-copy-text={AGENT_PROMPT} aria-label="Copy the prompt for your agent"><Icon name="copy" /><span>copy prompt</span></button></div></div>
     <div class="hb-agent__row">
       <span class="hb-agent__label">or add to your agent</span>
       <div class="hb-agent__targets">
@@ -112,7 +113,7 @@
   </div>
 
   <div class="hb-code">
-    <div class="hb-code__bar"><span>any other MCP client</span><button class="hb-agent__copy" data-copy={server}><Icon name="copy" /><span>copy</span></button></div>
+    <div class="hb-code__bar"><span>any other MCP client</span><button type="button" class="hb-agent__copy" data-copy-text={server} aria-label="Copy the MCP server settings"><Icon name="copy" /><span>copy</span></button></div>
     <pre>{server}</pre>
   </div>
 </section>

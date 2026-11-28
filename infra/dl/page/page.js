@@ -59,5 +59,22 @@
   } catch {
     // The page's own HTML already says no build is published yet, with the Linux install line.
   }
+  // Copy buttons: "copied" only once the clipboard took the text (the design system's bindCopy
+  // says so either way); otherwise the text is selected and the button says "copy by hand".
+  for (const button of document.querySelectorAll('[data-copy-text]')) {
+    button.addEventListener('click', async () => {
+      const label = button.querySelector('span') ?? button
+      const old = label.textContent
+      try {
+        await navigator.clipboard.writeText(button.dataset.copyText)
+        label.textContent = 'copied'
+      } catch {
+        const near = button.parentElement?.querySelector('code, q')
+        if (near) window.getSelection()?.selectAllChildren(near)
+        label.textContent = 'copy by hand'
+      }
+      setTimeout(() => { label.textContent = old }, 2000)
+    })
+  }
   window.Hermitbox?.mount()
 })()
