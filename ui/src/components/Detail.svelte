@@ -75,7 +75,7 @@
           <button disabled={!box || !!busy || !(VALID[view.state] ?? []).includes(verb)} onclick={() => lifecycle(verb)}><Icon name={verb} />{busy === verb ? `${ACTING[verb][1]}…` : label}</button>
         {/each}
       </div>
-      <span class="hb-eyebrow">{view.id}{view.node ? ` · node ${view.node}` : ''}{guarantees.length ? ` · ${guarantees.join(', ')}` : ''}</span>
+      <span class="hb-eyebrow" title={view.id}>{view.id.slice(0, 8)}{view.node ? ` · node ${String(view.node).slice(0, 8)}` : ''}{guarantees.length ? ` · ${guarantees.join(', ')}` : ''}</span>
     </div>
     {#if error}<div class="hb-banner hb-banner--danger"><b>hermitbox said no.</b> <code class="hb-code-inline">{error}</code></div>{/if}
     <div class="hb-tabs" role="tablist">

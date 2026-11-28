@@ -35,7 +35,7 @@
           <button class="item" aria-current={s.id === app.selected} onclick={() => (app.selected = s.id)}>
             <b>{s.name || s.id}</b>
             <span class="hb-status" data-state={s.state}><i class="hb-pip"></i>{s.state}</span>
-            <small>{s.id} · {s.isolation ?? 'tier unknown'}</small>
+            <small title={s.id}>{s.id.slice(0, 8)} · {s.isolation ?? 'tier unknown'}</small>
           </button>
         {:else}
           <div class="hb-empty" style="padding:24px 14px">
