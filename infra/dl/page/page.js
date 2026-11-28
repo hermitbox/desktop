@@ -37,6 +37,14 @@
     const list = await (await fetch('/desktop/downloads.json', { cache: 'no-cache' })).json()
     document.getElementById('build').textContent = `Version ${list.version}${list.publishedAt ? `, published ${new Date(list.publishedAt).toUTCString()}` : ''}.`
     document.getElementById('sums').href = `/desktop/${list.version}/SHA512SUMS`
+    if (list.files.some((f) => f.statement)) {
+      document.getElementById('pq').replaceChildren(
+        'Each file also has an ML-DSA-65 statement (version, target, SHA-512) signed with the ',
+        el('a', { class: 'hb-link', href: `/desktop/${list.version}/desktop-release.pem` }, 'desktop release key'),
+        '. Check it with OpenSSL 3.5 or later: ',
+        el('code', { class: 'hb-code-inline' }, 'openssl pkeyutl -verify -pubin -inkey desktop-release.pem -rawin -in <file>.statement -sigfile <file>.statement.sig'),
+        ', then compare the statement\'s SHA-512 with the file\'s.')
+    }
     const cards = document.getElementById('cards')
     for (const [prefix, title, note, kinds] of PLATFORMS) {
       const files = list.files.filter((f) => f.id.startsWith(`${prefix}-`) && f.url.startsWith('https://dl.hbx.sh/'))
@@ -44,7 +52,8 @@
       for (const f of files) {
         body.append(el('div', { class: 'file' },
           el('a', { class: `hb-btn ${f === files[0] ? 'hb-btn--primary' : 'hb-btn--secondary'}`, href: f.url }, `Download ${kinds[f.id.slice(prefix.length + 1)] ?? ''} · ${mb(f.bytes)}`),
-          el('span', { class: 'sum' }, `sha512 ${f.sha512}`)))
+          el('span', { class: 'sum' }, `sha512 ${f.sha512}`),
+          ...(f.statement && f.signature ? [el('span', { class: 'sum' }, el('a', { class: 'hb-link', href: f.statement }, 'ML-DSA-65 statement'), ' · ', el('a', { class: 'hb-link', href: f.signature }, 'signature'))] : [])))
       }
       if (!files.length) body.append(el('p', { class: 'muted' }, 'No build for this machine yet.'))
       cards.append(el('div', { class: 'hb-card' }, el('div', { class: 'hb-card__bar' }, el('span', {}, title), el('b', {}, files.length ? 'ready' : 'none')), body))

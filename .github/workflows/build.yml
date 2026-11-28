@@ -239,6 +239,12 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
+      - name: The signing key is the one committed in keys/desktop-release.pem
+        env:
+          DESKTOP_SIGNING_KEY: ${{ secrets.HERMITBOXD_RELEASE_KEY }}
+        run: |
+          # sign-statement.ts derives the public half from the secret and refuses one that differs.
+          if [ -n "$DESKTOP_SIGNING_KEY" ]; then bun scripts/sign-statement.ts public; else echo "No signing key: packages publish with their SHA-512 alone"; fi
       - name: Upload, then point downloads.json at this version
         env:
           DESKTOP_SIGNING_KEY: ${{ secrets.HERMITBOXD_RELEASE_KEY }}
