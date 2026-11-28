@@ -151,9 +151,23 @@ jobs:
           case "${{ matrix.name }}" in
             macos-*) codesign --verify --deep --strict --verbose=2 src-tauri/target/release/bundle/macos/Hermitbox.app
                      codesign -dvv src-tauri/target/release/bundle/macos/Hermitbox.app 2>&1 | grep -E 'Signature=adhoc|Identifier' ;;
-            windows-x64) pwsh -NoProfile -Command 'Get-ChildItem dist/*.exe, src-tauri/target/release/hermitbox-desktop.exe | ForEach-Object { $s = Get-AuthenticodeSignature $_; "$($_.Name): $($s.SignerCertificate.Subject) $($s.Status)"; if (-not $s.SignerCertificate) { exit 1 } }' ;;
+            windows-x64) echo "Checked in the next step, in PowerShell" ;;
             *) echo "Linux packages carry no platform signature; dl.hbx.sh lists their SHA-512" ;;
           esac
+      - name: Check the signatures (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Signed by the build's own certificate, which Windows doesn't trust: Status reads
+          # UnknownError, and the signer must be ours.
+          $files = @(Get-ChildItem -Path dist -Filter *.exe) + @(Get-Item -Path src-tauri/target/release/hermitbox-desktop.exe)
+          $bad = 0
+          foreach ($f in $files) {
+            $s = Get-AuthenticodeSignature -FilePath $f.FullName
+            Write-Host "$($f.Name): $($s.SignerCertificate.Subject) ($($s.Status))"
+            if ($s.SignerCertificate.Subject -ne 'CN=The Hermitbox Authors (self-signed)') { $bad++ }
+          }
+          if ($bad) { throw "$bad file(s) are not signed by the build's certificate" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-${{ matrix.name }}
