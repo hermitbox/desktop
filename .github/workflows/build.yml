@@ -160,7 +160,8 @@ jobs:
         run: |
           # Signed by the build's own certificate, which Windows doesn't trust: Status reads
           # UnknownError, and the signer must be ours.
-          $files = @(Get-ChildItem -Path dist -Filter *.exe) + @(Get-Item -Path src-tauri/target/release/hermitbox-desktop.exe)
+          # The installer here; the app it installs is checked once installed, in the self-test step.
+          $files = @(Get-ChildItem -Path dist -Filter *.exe)
           $bad = 0
           foreach ($f in $files) {
             $s = Get-AuthenticodeSignature -FilePath $f.FullName
@@ -197,6 +198,9 @@ jobs:
           Start-Process -FilePath $installer.FullName -ArgumentList '/S' -Wait
           $exe = (Get-ChildItem -Recurse -Filter hermitbox-desktop.exe (Join-Path $env:LOCALAPPDATA 'Programs'), $env:LOCALAPPDATA -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
           "app: $exe"
+          $sig = Get-AuthenticodeSignature -FilePath $exe
+          "installed app: $($sig.SignerCertificate.Subject) ($($sig.Status))"
+          if ($sig.SignerCertificate.Subject -ne 'CN=The Hermitbox Authors (self-signed)') { throw 'The installed app is not signed by the build' }
           $p = Start-Process -FilePath $exe -ArgumentList '--self-test', "$env:RUNNER_TEMP\self-test.json", '--agent', 'claude-code' -Wait -PassThru
           exit $p.ExitCode
       - name: The self-test's report
