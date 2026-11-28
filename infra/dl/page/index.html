@@ -18,17 +18,17 @@
   <div class="over">
     <span class="hb-eyebrow">hermitbox desktop</span>
     <h1 class="display">Sandboxes on your own machine, <b>in a window.</b></h1>
-    <p class="body-lg">Download it, open it, answer nothing. It installs hermitbox as your own user (in a small Linux VM on macOS, in WSL2 on Windows), shows every sandbox live, and connects your AI agent in one click.</p>
+    <p class="body-lg">Download, open, and run Hermitbox locally: natively on Linux, in a small Linux VM on macOS, or in WSL2 on Windows.</p>
   </div>
 </section>
 <main class="wrap">
   <section>
     <span class="hb-eyebrow">download</span>
     <h2 class="h2">Pick your machine</h2>
-    <p class="muted" id="build">Looking for the newest build…</p>
+    <div id="build"><p class="muted">No build is published yet. On Linux (x86_64 or aarch64), with no root and no Docker, Hermitbox installs today with one line:</p><pre class="hb-code" style="padding:14px;margin:12px 0 0"><code>curl -fsSL https://hbx.sh | sh</code></pre></div>
     <div class="cards" id="cards"></div>
   </section>
-  <section>
+  <section id="signing" hidden>
     <span class="hb-eyebrow">signing, plainly</span>
     <h2 class="h2">Not signed by Apple or Microsoft</h2>
     <div class="hb-grid-lines facts">
@@ -43,9 +43,9 @@
     <h2 class="h2">Ask your agent. Or paste one line.</h2>
     <div class="hb-agent">
       <div class="hb-agent__row"><span class="hb-agent__label">run it yourself</span><div class="hb-agent__cmd"><code><span class="p">$</span>curl -fsSL https://hbx.sh | sh</code><button class="hb-agent__copy" data-copy="curl -fsSL https://hbx.sh | sh"><span>copy</span></button></div></div>
-      <div class="hb-agent__row"><span class="hb-agent__label">or ask your agent</span><div class="hb-agent__prompt"><q>Install Hermitbox and set it up for me</q><button class="hb-agent__copy hb-agent__copy--primary" data-copy="Install Hermitbox and set it up for me"><span>copy prompt</span></button></div></div>
-      <div class="hb-agent__row"><span class="hb-agent__label">or one click</span><div class="hb-agent__targets" id="targets"></div></div>
-      <div class="hb-agent__foot">The desktop app does this for you: its Agents page connects the agents it finds, with their own commands.</div>
+      <div class="hb-agent__row"><span class="hb-agent__label">or ask your agent</span><div class="hb-agent__prompt"><q>Install Hermitbox and set it up for me</q><button class="hb-agent__copy hb-agent__copy--primary" data-copy="__AGENT_PROMPT__"><span>copy prompt</span></button></div></div>
+      <div class="hb-agent__row"><span class="hb-agent__label">or add to your agent</span><div class="hb-agent__targets" id="targets"></div></div>
+      <div class="hb-agent__foot">The line and the prompt are for Linux (x86_64 or aarch64), no root, no Docker. On macOS and Windows, the desktop app's Agents page adds the agents it finds, with their own commands.</div>
     </div>
   </section>
 </main>

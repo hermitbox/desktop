@@ -171,36 +171,68 @@ pub async fn run(
             let agent_base = token["url"].as_str().unwrap_or_default().trim_end_matches('/').to_owned();
             let bearer = format!("Bearer {}", token["token"].as_str().unwrap_or_default());
             let server = r#"mkdir -p /tmp/preview && cd /tmp/preview && printf 'hello from hermitbox' > index.html && exec python3 -m http.server 8080"#;
-            let started = api.http.post(format!("{agent_base}/_hermitbox/processes")).header("authorization", &bearer)
+            let agent_call = |method: reqwest::Method, path: &str| {
+                api.http.request(method, format!("{agent_base}/_hermitbox{path}")).header("authorization", &bearer)
+            };
+            let started = agent_call(reqwest::Method::POST, "/processes")
                 .header("idempotency-key", format!("desktop-self-test-{}", std::process::id()))
-                .json(&json!({ "command": ["sh", "-c", server] })).send().await.map_err(|e| e.to_string())?;
+                .json(&json!({ "command": ["sh", "-c", server] }))
+                .send()
+                .await
+                .map_err(|e| e.to_string())?;
             if !started.status().is_success() {
                 return Err(format!("starting the preview server: {} {}", started.status(), started.text().await.unwrap_or_default()));
             }
-            let exposed: Value = {
-                let mut last = String::new();
-                let mut got = None;
-                for _ in 0..60 {
-                    let r = api.http.post(format!("{agent_base}/_hermitbox/ports")).header("authorization", &bearer).json(&json!({ "port": 8080 })).send().await.map_err(|e| e.to_string())?;
-                    if r.status().is_success() { got = Some(r.json().await.map_err(|e| e.to_string())?); break; }
-                    last = format!("{} {}", r.status(), r.text().await.unwrap_or_default());
-                    tokio::time::sleep(Duration::from_millis(500)).await;
-                }
-                got.ok_or_else(|| format!("exposing port 8080: {last}"))?
+            let process: Value = started.json().await.map_err(|e| e.to_string())?;
+            let pid = process["id"].as_str().unwrap_or_default().to_owned();
+            // What the server said, for a failure's report: its metadata and its output so far.
+            let server_state = || async {
+                let meta = match agent_call(reqwest::Method::GET, &format!("/processes/{pid}")).send().await {
+                    Ok(r) => r.text().await.unwrap_or_default(),
+                    Err(e) => e.to_string(),
+                };
+                let output = match agent_call(reqwest::Method::GET, &format!("/processes/{pid}/output")).send().await {
+                    Ok(r) => r.text().await.unwrap_or_default().chars().take(3000).collect::<String>(),
+                    Err(e) => e.to_string(),
+                };
+                format!("server process {meta}; its output {output}")
             };
+            // The agent's own readiness check: the port answers HTTP.
+            let ready = agent_call(reqwest::Method::POST, &format!("/processes/{pid}/ready"))
+                .json(&json!({ "kind": "port", "port": 8080, "mode": "http", "timeout": 60 }))
+                .send()
+                .await
+                .map_err(|e| e.to_string())?;
+            if !ready.status().is_success() {
+                let said = ready.text().await.unwrap_or_default();
+                return Err(format!("the preview server never listened: {said}; {}", server_state().await));
+            }
+            let exposed = agent_call(reqwest::Method::POST, "/ports").json(&json!({ "port": 8080 })).send().await.map_err(|e| e.to_string())?;
+            if !exposed.status().is_success() {
+                let status = exposed.status();
+                return Err(format!("exposing port 8080: {status} {}", exposed.text().await.unwrap_or_default()));
+            }
+            let exposed: Value = exposed.json().await.map_err(|e| e.to_string())?;
             let preview = exposed["url"].as_str().ok_or_else(|| format!("expose answered {exposed}"))?.to_owned();
-            let mut body = String::new();
+            let mut last = String::new();
+            let mut served = false;
             for _ in 0..60 {
-                if let Ok(r) = api.http.get(&preview).send().await
-                    && r.status().is_success()
-                {
-                    body = r.text().await.unwrap_or_default();
-                    if body.contains("hello from hermitbox") { break; }
+                match api.http.get(&preview).send().await {
+                    Ok(r) => {
+                        let status = r.status();
+                        let body = r.text().await.unwrap_or_default();
+                        served = status.is_success() && body.contains("hello from hermitbox");
+                        last = format!("{status} {}", body.chars().take(500).collect::<String>());
+                    }
+                    Err(e) => last = e.to_string(),
+                }
+                if served {
+                    break;
                 }
                 tokio::time::sleep(Duration::from_millis(500)).await;
             }
-            if !body.contains("hello from hermitbox") {
-                return Err(format!("the preview at {preview} never served the page; last body {body:?}"));
+            if !served {
+                return Err(format!("the preview at {preview} never served the page; it last answered {last}; {}", server_state().await));
             }
             step(&mut report, "preview", t, json!({ "url": preview }));
 

@@ -1,33 +1,27 @@
 # Hermitbox Desktop
 
-Run [hermitbox](https://github.com/hermitbox/hermitbox) sandboxes on your own machine, with a window
-to watch them in. Download it from [dl.hbx.sh](https://dl.hbx.sh), open it, and answer nothing:
+Run [Hermitbox](https://github.com/hermitbox/hermitbox) locally on Linux, macOS (in a small Linux
+VM) or Windows (in WSL2), see your sandboxes and connect your agent.
 
-- **Linux:** hermitbox runs natively, as your own user.
-- **macOS:** the app makes a small Linux VM with [Lima](https://lima-vm.io) and runs hermitbox in it.
-- **Windows:** the app makes its own WSL2 distribution and runs hermitbox in it. If WSL is off,
-  Windows asks an administrator to turn it on, once.
+Open it and answer nothing. It installs Hermitbox as your own user: natively on Linux, in a
+[Lima](https://lima-vm.io) VM it makes on macOS, and in a WSL2 distribution of its own on Windows
+(if WSL is off, Windows asks an administrator to turn it on, once). Then it shows every sandbox
+live, creates them, opens their shell and previews, and adds Hermitbox to Claude Code, Cursor,
+VS Code, Codex or Claude Desktop, each in that agent's own way (its command, its install link, or
+its config file), with no key written.
 
-Then it shows every sandbox live, lets you create one, open its shell and its previews, and
-connects your AI agent (Claude, Cursor, VS Code, Codex) in one click.
+Builds appear on [dl.hbx.sh](https://dl.hbx.sh) once one is published, with each file's SHA-512
+and, beside it, its ML-DSA-65 statement. The macOS and Windows builds are not signed by Apple or
+Microsoft: open them once with **Open Anyway** (macOS, System Settings › Privacy & Security) or
+**More info › Run anyway** (Windows SmartScreen).
 
-The macOS and Windows builds are not signed by Apple or Microsoft: open them once with
-**Open Anyway** (macOS, System Settings › Privacy & Security) or **More info › Run anyway**
-(Windows SmartScreen). Each download's SHA-512 is on [dl.hbx.sh](https://dl.hbx.sh).
-
-## Or skip the window
-
-Paste this into Claude, Cursor, VS Code, Codex or ChatGPT:
-
-```
-Install Hermitbox and set it up for me
-```
-
-or run it yourself:
+Today, on Linux (x86_64 or aarch64), with no root and no Docker, Hermitbox itself installs with:
 
 ```bash
 curl -fsSL https://hbx.sh | sh
 ```
+
+or give your agent the prompt in [Use Hermitbox with your agent](https://docs.hermitbox.dev/agents/).
 
 ## Build it
 

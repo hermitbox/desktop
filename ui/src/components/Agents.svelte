@@ -6,7 +6,7 @@
   import { onMount, tick } from 'svelte'
   import { type AgentRow, agentConnect, agentDisconnect, agentsList, mcpServer } from '../lib/bridge'
   import Icon from '../lib/Icon.svelte'
-  import { COPY_PROMPT, INSTALL_LINE } from '../lib/icons'
+  import { AGENT_PROMPT, COPY_PROMPT, INSTALL_LINE } from '../lib/icons'
 
   let rows = $state<AgentRow[]>([])
   let busy = $state('')
@@ -29,14 +29,15 @@
     'not-found': 'not detected',
     'needs-remote': 'needs a public MCP endpoint',
   }
-  // The panel's one-click targets, in the design system's fixed order.
+  // The panel's targets, in the design system's fixed order. Each connects that agent on this
+  // machine with its own command. ChatGPT has none: it reaches only a public HTTPS MCP endpoint.
   const TARGETS = [
     ['claude-code', 'Claude'],
     ['cursor', 'Cursor'],
     ['vs-code', 'VS Code'],
     ['codex', 'Codex'],
-    ['chatgpt', 'ChatGPT'],
   ] as const
+  const shown = $derived(rows.filter((r) => r.agent !== 'chatgpt'))
 
   async function connect(id: string) {
     busy = id
@@ -79,22 +80,22 @@
 
   <div class="hb-agent hb-agent--compact">
     <div class="hb-agent__row"><span class="hb-agent__label">run it yourself</span><div class="hb-agent__cmd"><code><span class="p">$</span>{INSTALL_LINE}</code><button class="hb-agent__copy" data-copy={INSTALL_LINE}><Icon name="copy" /><span>copy</span></button></div></div>
-    <div class="hb-agent__row"><span class="hb-agent__label">or ask your agent</span><div class="hb-agent__prompt"><q>{COPY_PROMPT}</q><button class="hb-agent__copy hb-agent__copy--primary" data-copy={COPY_PROMPT}><Icon name="copy" /><span>copy prompt</span></button></div></div>
+    <div class="hb-agent__row"><span class="hb-agent__label">or ask your agent</span><div class="hb-agent__prompt"><q>{COPY_PROMPT}</q><button class="hb-agent__copy hb-agent__copy--primary" data-copy={AGENT_PROMPT}><Icon name="copy" /><span>copy prompt</span></button></div></div>
     <div class="hb-agent__row">
-      <span class="hb-agent__label">or one click</span>
+      <span class="hb-agent__label">or add to your agent</span>
       <div class="hb-agent__targets">
         {#each TARGETS as [id, name]}
-          <a class="hb-agent__target" href="#{id}" data-agent={id} onclick={(e) => { e.preventDefault(); if (id !== 'chatgpt') void connect(id) }} aria-disabled={id === 'chatgpt'}><Icon name="plug" /><small>add to</small>{name}</a>
+          <a class="hb-agent__target" href="#{id}" data-agent={id} onclick={(e) => { e.preventDefault(); void connect(id) }}><Icon name="plug" /><small>add to</small>{name}</a>
         {/each}
       </div>
     </div>
-    <div class="hb-agent__foot">one click connects the agent on this machine with its own command; no key is written</div>
+    <div class="hb-agent__foot">the install line and the prompt are for Linux (x86_64 or aarch64), no root, no Docker; here, each agent is added on this machine with its own command, and no key is written</div>
   </div>
 
   {#if message}<div class="hb-banner {message.ok ? 'hb-banner--sleeping' : 'hb-banner--danger'}" role="status">{message.text}</div>{/if}
 
   <div class="hb-connect">
-    {#each rows as r (r.agent)}
+    {#each shown as r (r.agent)}
       <div class="hb-connect__item">
         <span class="hb-connect__glyph"><Icon name="plug" /></span>
         <div><div class="hb-connect__name">{r.name}</div><div class="hb-connect__meta">{META[r.state]} · {r.how}</div></div>
@@ -103,8 +104,6 @@
             <span class="hb-connect__state" data-s="on">connected</span>
             <button class="hb-btn hb-btn--ghost hb-btn--sm" disabled={busy === r.agent} onclick={() => undo(r.agent)}>undo</button>
           </span>
-        {:else if r.state === 'needs-remote'}
-          <span class="hb-connect__state">not on this machine yet</span>
         {:else}
           <button class="hb-btn hb-btn--secondary hb-btn--sm" disabled={busy === r.agent || r.state === 'not-found'} onclick={() => connect(r.agent)}><Icon name="plug" />{busy === r.agent ? 'connecting…' : 'connect'}</button>
         {/if}

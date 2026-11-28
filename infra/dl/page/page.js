@@ -7,13 +7,9 @@
     ['macos-x86_64', 'macOS, Intel', 'macOS 13 or later', { dmg: '.dmg' }],
     ['windows-x86_64', 'Windows', 'Windows 10 or 11 with WSL2', { exe: 'installer' }],
   ]
-  const AGENTS = [
-    ['Claude', 'https://docs.hermitbox.dev/connect/mcp/claude'],
-    ['Cursor', 'cursor://anysphere.cursor-deeplink/mcp/install?name=hermitbox&config=' + encodeURIComponent(btoa(JSON.stringify({ command: 'hermitbox', args: ['mcp'] })))],
-    ['VS Code', 'https://docs.hermitbox.dev/connect/mcp/copilot'],
-    ['Codex', 'https://docs.hermitbox.dev/connect/mcp/codex'],
-    ['ChatGPT', 'https://docs.hermitbox.dev/connect/mcp'],
-  ]
+  // build.mjs puts the app's own links here (ui/src/lib/icons.ts): Cursor's install link, which
+  // is one click; the others go to their steps on docs.hermitbox.dev.
+  const AGENTS = __AGENT_LINKS__
   const el = (tag, attrs = {}, ...kids) => {
     const e = document.createElement(tag)
     for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v)
@@ -35,7 +31,9 @@
   const mb = (n) => `${(n / 1048576).toFixed(0)} MB`
   try {
     const list = await (await fetch('/desktop/downloads.json', { cache: 'no-cache' })).json()
-    document.getElementById('build').textContent = `Version ${list.version}${list.publishedAt ? `, published ${new Date(list.publishedAt).toUTCString()}` : ''}.`
+    if (!list.files?.length) throw new Error('no files')
+    document.getElementById('build').replaceChildren(el('p', { class: 'muted' }, `Version ${list.version}${list.publishedAt ? `, published ${new Date(list.publishedAt).toUTCString()}` : ''}.`))
+    document.getElementById('signing').hidden = false
     document.getElementById('sums').href = `/desktop/${list.version}/SHA512SUMS`
     if (list.files.some((f) => f.statement)) {
       document.getElementById('pq').replaceChildren(
@@ -59,7 +57,7 @@
       cards.append(el('div', { class: 'hb-card' }, el('div', { class: 'hb-card__bar' }, el('span', {}, title), el('b', {}, files.length ? 'ready' : 'none')), body))
     }
   } catch {
-    document.getElementById('build').textContent = 'No build is published yet.'
+    // The page's own HTML already says no build is published yet, with the Linux install line.
   }
   window.Hermitbox?.mount()
 })()
