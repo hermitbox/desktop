@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download Hermitbox Desktop</title>
+<meta name="description" content="Hermitbox Desktop for Linux, macOS and Windows: run hermitbox sandboxes on your own machine and connect your AI agent.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/brand/tokens.css">
+<link rel="stylesheet" href="/brand/components/bundle.css">
+<link rel="stylesheet" href="/page.css">
+<script src="/brand/components/bundle.js"></script>
+</head>
+<body class="hb">
+<header class="top"><a class="hb-logo" href="https://hermitbox.dev" aria-label="Hermitbox" id="logo"></a><span class="grow"></span><a class="hb-link hb-link--quiet" href="https://docs.hermitbox.dev">Docs</a></header>
+<section class="hero">
+  <div class="scene" data-hb-scene data-time="deep" data-crabs="3" data-px="3" data-sky="0.5" data-shore="0.72" data-fade-bottom="#0A1150"></div>
+  <div class="over">
+    <span class="hb-eyebrow">hermitbox desktop</span>
+    <h1 class="display">Sandboxes on your own machine, <b>in a window.</b></h1>
+    <p class="body-lg">Download it, open it, answer nothing. It installs hermitbox as your own user (in a small Linux VM on macOS, in WSL2 on Windows), shows every sandbox live, and connects your AI agent in one click.</p>
+  </div>
+</section>
+<main class="wrap">
+  <section>
+    <span class="hb-eyebrow">download</span>
+    <h2 class="h2">Pick your machine</h2>
+    <p class="muted" id="build">Looking for the newest build…</p>
+    <div class="cards" id="cards"></div>
+  </section>
+  <section>
+    <span class="hb-eyebrow">signing, plainly</span>
+    <h2 class="h2">Not signed by Apple or Microsoft</h2>
+    <div class="hb-grid-lines facts">
+      <div><h3 class="h3">macOS</h3><p>The app is signed by us, ad hoc, and not notarised. The first time you open it, macOS blocks it: open <b>System Settings › Privacy &amp; Security</b> and click <b>Open Anyway</b>. Once.</p></div>
+      <div><h3 class="h3">Windows</h3><p>The installer carries a self-signed certificate that Windows does not trust. SmartScreen says so: click <b>More info › Run anyway</b>. Once. WSL must be on; if it is off, Windows asks an administrator to turn it on.</p></div>
+      <div><h3 class="h3">Linux</h3><p>The AppImage runs as you, no root. The .deb and .rpm install with your package manager. Linux packages carry no platform signature.</p></div>
+      <div><h3 class="h3">Check a download</h3><p>Every file's SHA-256 is listed beside it and in <a class="hb-link" id="sums" href="#">SHA256SUMS</a>. Compare with <code class="hb-code-inline">sha256sum</code> (or <code class="hb-code-inline">shasum -a 256</code>, <code class="hb-code-inline">Get-FileHash</code>). Post-quantum (ML-DSA-65) statements over each file are not published yet; until they are, the digest is the whole check.</p></div>
+    </div>
+  </section>
+  <section>
+    <span class="hb-eyebrow">or skip the window</span>
+    <h2 class="h2">Ask your agent. Or paste one line.</h2>
+    <div class="hb-agent">
+      <div class="hb-agent__row"><span class="hb-agent__label">run it yourself</span><div class="hb-agent__cmd"><code><span class="p">$</span>curl -fsSL https://hbx.sh | sh</code><button class="hb-agent__copy" data-copy="curl -fsSL https://hbx.sh | sh"><span>copy</span></button></div></div>
+      <div class="hb-agent__row"><span class="hb-agent__label">or ask your agent</span><div class="hb-agent__prompt"><q>Install Hermitbox and set it up for me</q><button class="hb-agent__copy hb-agent__copy--primary" data-copy="Install Hermitbox and set it up for me"><span>copy prompt</span></button></div></div>
+      <div class="hb-agent__row"><span class="hb-agent__label">or one click</span><div class="hb-agent__targets" id="targets"></div></div>
+      <div class="hb-agent__foot">The desktop app does this for you: its Agents page connects the agents it finds, with their own commands.</div>
+    </div>
+  </section>
+</main>
+<footer class="foot"><span>Hermitbox is open source under AGPL-3.0-only; its SDKs and integrations are Apache-2.0.</span><a class="hb-link hb-link--quiet" href="https://github.com/hermitbox/desktop">hermitbox/desktop</a></footer>
+<script src="/page.js"></script>
+</body>
+</html>

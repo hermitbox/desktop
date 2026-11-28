@@ -1,0 +1,361 @@
+//! Gets hermitbox running on this machine and hands back how to reach its API. One flow for every
+//! platform, over a `Layer` that says where Linux is: this machine itself (`native`), a Lima VM on
+//! macOS (`lima`) or a WSL2 distribution on Windows (`wsl`). The flow runs the published installer
+//! and `hermitbox up`, exactly as `curl -fsSL https://hbx.sh | sh` does, and adds no second way of
+//! installing or starting hermitbox. Not for talking to the API: that is `api`.
+//!
+//! Parts (`host/`): `native.rs`, `lima.rs`, `wsl.rs`, `env.rs`.
+pub mod env;
+pub mod lima;
+pub mod native;
+pub mod wsl;
+
+use crate::pins::PINS;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+use tokio::process::{Child, Command};
+
+/// What the window shows while hermitbox comes up.
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    pub step: &'static str,
+    pub detail: String,
+    pub done: Option<u64>,
+    pub total: Option<u64>,
+}
+
+impl Progress {
+    pub fn new(step: &'static str, detail: impl Into<String>) -> Self {
+        Self {
+            step,
+            detail: detail.into(),
+            done: None,
+            total: None,
+        }
+    }
+}
+
+pub type Report<'a> = &'a (dyn Fn(Progress) + Send + Sync);
+
+/// The saved credentials every installer writes and the CLI reads (`client.json`).
+#[derive(Deserialize, Clone)]
+pub struct Connection {
+    pub url: String,
+    pub key: String,
+}
+
+impl std::fmt::Debug for Connection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Connection")
+            .field("url", &self.url)
+            .finish_non_exhaustive()
+    }
+}
+
+/// How an MCP client starts `hermitbox mcp` on this machine.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct McpServer {
+    pub command: String,
+    pub args: Vec<String>,
+    pub env: Vec<(String, String)>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum HostError {
+    #[error("{0}")]
+    Fetch(#[from] crate::pins::FetchError),
+    #[error("{what}: {source}")]
+    Io {
+        what: String,
+        source: std::io::Error,
+    },
+    #[error("{what} failed ({status}): {output}")]
+    Command {
+        what: String,
+        status: String,
+        output: String,
+    },
+    #[error("{0}")]
+    Unavailable(String),
+}
+
+pub fn io(what: impl Into<String>) -> impl FnOnce(std::io::Error) -> HostError {
+    let what = what.into();
+    move |source| HostError::Io { what, source }
+}
+
+/// Where Linux runs for this machine.
+pub enum Layer {
+    Native(native::Native),
+    Lima(lima::Lima),
+    Wsl(wsl::Wsl),
+}
+
+impl Layer {
+    /// The layer for the platform this build runs on.
+    pub fn for_this_machine(data: PathBuf) -> Self {
+        if cfg!(target_os = "macos") {
+            Layer::Lima(lima::Lima::new(data))
+        } else if cfg!(target_os = "windows") {
+            Layer::Wsl(wsl::Wsl::new(data))
+        } else {
+            Layer::Native(native::Native)
+        }
+    }
+
+    pub fn name(&self) -> &'static str {
+        match self {
+            Layer::Native(_) => "native",
+            Layer::Lima(_) => "lima",
+            Layer::Wsl(_) => "wsl",
+        }
+    }
+
+    /// Makes Linux ready to run a command in: nothing natively, a booted VM or distribution
+    /// elsewhere.
+    pub async fn prepare(&self, report: Report<'_>) -> Result<(), HostError> {
+        match self {
+            Layer::Native(_) => Ok(()),
+            Layer::Lima(l) => l.prepare(report).await,
+            Layer::Wsl(w) => w.prepare(report).await,
+        }
+    }
+
+    /// `sh -c script` as the ordinary user that owns this machine's hermitbox, with its HOME.
+    pub fn shell(&self, script: &str) -> Command {
+        let mut command = match self {
+            Layer::Native(_) => native::shell(script),
+            Layer::Lima(l) => l.shell(script),
+            Layer::Wsl(w) => w.shell(script),
+        };
+        env::quiet(&mut command);
+        command
+    }
+
+    pub fn mcp_server(&self) -> McpServer {
+        match self {
+            Layer::Native(_) => native::mcp_server(),
+            Layer::Lima(l) => l.mcp_server(),
+            Layer::Wsl(w) => w.mcp_server(),
+        }
+    }
+
+    /// Ends what the app itself started when the app quits.
+    pub async fn shutdown(&self) {
+        if let Layer::Wsl(w) = self {
+            w.shutdown().await;
+        }
+    }
+}
+
+/// The command each layer runs for `hermitbox` (the user preset installs it here).
+pub const HERMITBOX: &str = "\"$HOME/.local/bin/hermitbox\"";
+
+/// Runs `script` and returns its standard output, or the failure with what it printed.
+pub async fn run(layer: &Layer, what: &str, script: &str) -> Result<String, HostError> {
+    let output = layer.shell(script).output().await.map_err(io(what))?;
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    if output.status.success() {
+        Ok(text)
+    } else {
+        Err(HostError::Command {
+            what: what.into(),
+            status: output.status.to_string(),
+            output: format!("{text}{}", String::from_utf8_lossy(&output.stderr))
+                .trim()
+                .chars()
+                .take(4000)
+                .collect(),
+        })
+    }
+}
+
+/// The installer's own steps, from the pinned copy of the release's `install.sh`, without its
+/// final `hermitbox up` (the app runs that itself, so it can be its supervisor where needed).
+pub fn install_script() -> Result<String, HostError> {
+    let pin = &PINS.hermitbox;
+    if pin.installer_sha256.len() != 64 {
+        return Err(HostError::Unavailable(format!(
+            "This build has no installer digest for hermitbox {}; it cannot install hermitbox.",
+            pin.version
+        )));
+    }
+    Ok(format!(
+        "set -eu\n\
+         t=$(mktemp -d)\n\
+         trap 'rm -rf \"$t\"' EXIT\n\
+         curl --proto '=https' --retry 5 --retry-all-errors --connect-timeout 15 -fsSL -o \"$t/install.sh\" '{url}'\n\
+         printf '%s  %s\\n' '{sha}' \"$t/install.sh\" | sha256sum -c - >/dev/null\n\
+         HERMITBOX_NO_UP=1 sh \"$t/install.sh\"\n",
+        url = pin.installer,
+        sha = pin.installer_sha256,
+    ))
+}
+
+/// hermitbox is running and answers with these credentials.
+pub async fn healthy(connection: &Connection) -> bool {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build();
+    let Ok(client) = client else { return false };
+    let answer = client
+        .get(format!(
+            "{}/v1/project",
+            connection.url.trim_end_matches('/')
+        ))
+        .bearer_auth(&connection.key)
+        .send()
+        .await;
+    matches!(answer, Ok(r) if r.status().is_success())
+}
+
+async fn saved_credentials(layer: &Layer) -> Option<Connection> {
+    let text = run(
+        layer,
+        "reading the saved credentials",
+        "f=\"${HERMITBOX_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/hermitbox/client.json}\"; [ -f \"$f\" ] || f=\"$HOME/.config/hermitbox/client.json\"; cat \"$f\" 2>/dev/null || true",
+    )
+    .await
+    .ok()?;
+    serde_json::from_str(text.trim()).ok()
+}
+
+/// What `ensure` leaves running.
+pub struct Running {
+    pub connection: Connection,
+    /// The foreground `hermitbox up` where no service manager keeps hermitbox up; the app is its
+    /// supervisor while it runs.
+    pub supervisor: Option<Child>,
+    pub installed_now: bool,
+}
+
+/// Installs hermitbox where it is missing or older than this build's pin, starts it where it isn't
+/// running, and waits until its API answers.
+pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<Running, HostError> {
+    let version = &PINS.hermitbox.version;
+    report(Progress::new(
+        "prepare",
+        format!("Getting Linux ready ({})", layer.name()),
+    ));
+    layer.prepare(report).await?;
+    report(Progress::new("check", "Looking for hermitbox"));
+    let installed = run(
+        layer,
+        "checking hermitbox",
+        &format!("{HERMITBOX} --version 2>/dev/null || true"),
+    )
+    .await?;
+    let mut installed_now = false;
+    if !installed.contains(version.as_str()) {
+        report(Progress::new(
+            "install",
+            format!("Installing hermitbox {version}"),
+        ));
+        run(layer, "installing hermitbox", &install_script()?).await?;
+        installed_now = true;
+    }
+    if let Some(connection) = saved_credentials(layer).await
+        && healthy(&connection).await
+    {
+        report(Progress::new("ready", "hermitbox is running"));
+        return Ok(Running {
+            connection,
+            supervisor: None,
+            installed_now,
+        });
+    }
+    report(Progress::new("start", "Starting hermitbox"));
+    let out = std::fs::File::create(&log).map_err(io("creating the log"))?;
+    let err = out.try_clone().map_err(io("creating the log"))?;
+    let mut command = layer.shell(&format!("exec {HERMITBOX} up </dev/null"));
+    command
+        .stdout(out)
+        .stderr(err)
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(false);
+    let mut child = command.spawn().map_err(io("starting hermitbox up"))?;
+    let started = Instant::now();
+    let mut exited = None;
+    while started.elapsed() < Duration::from_secs(600) {
+        if exited.is_none()
+            && let Some(status) = child.try_wait().map_err(io("watching hermitbox up"))?
+        {
+            if !status.success() {
+                let tail = std::fs::read_to_string(&log).unwrap_or_default();
+                let tail: String = tail
+                    .lines()
+                    .rev()
+                    .take(30)
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                return Err(HostError::Command {
+                    what: "hermitbox up".into(),
+                    status: status.to_string(),
+                    output: tail,
+                });
+            }
+            exited = Some(status);
+        }
+        if let Some(connection) = saved_credentials(layer).await
+            && healthy(&connection).await
+        {
+            report(Progress::new("ready", "hermitbox is running"));
+            let supervisor = if exited.is_some() { None } else { Some(child) };
+            return Ok(Running {
+                connection,
+                supervisor,
+                installed_now,
+            });
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    Err(HostError::Unavailable(
+        "hermitbox did not answer within 10 minutes of hermitbox up".into(),
+    ))
+}
+
+/// Asks hermitbox what this machine can do (`hermitbox doctor --json`).
+pub async fn doctor(layer: &Layer) -> Result<serde_json::Value, HostError> {
+    let text = run(
+        layer,
+        "hermitbox doctor",
+        &format!("{HERMITBOX} doctor --json"),
+    )
+    .await?;
+    serde_json::from_str(&text).map_err(|e| {
+        HostError::Unavailable(format!("hermitbox doctor --json printed no JSON: {e}"))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_install_script_checks_the_pinned_digest_before_running() {
+        match install_script() {
+            Ok(script) => {
+                let check = script.find("sha256sum -c").unwrap();
+                let runs = script.find("sh \"$t/install.sh\"").unwrap();
+                assert!(check < runs);
+                assert!(script.contains("HERMITBOX_NO_UP=1"));
+            }
+            Err(HostError::Unavailable(_)) => {}
+            Err(other) => panic!("{other}"),
+        }
+    }
+
+    #[test]
+    fn credentials_never_print_their_key() {
+        let c = Connection {
+            url: "http://127.0.0.1:7331".into(),
+            key: "secret-value".into(),
+        };
+        assert!(!format!("{c:?}").contains("secret-value"));
+    }
+}
