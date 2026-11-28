@@ -297,16 +297,17 @@ async fn run(program: &Path, args: &[String]) -> Result<String, ConnectError> {
     }
 }
 
-/// `<cli> mcp add [--env K=V] hermitbox -- command args`, the form Claude Code and Codex share.
+/// `<cli> mcp add hermitbox [--scope s] [--env K=V…] -- command args`, the form Claude Code and
+/// Codex share. The name comes first: their `--env` takes several values, so a name after it would
+/// be read as one more variable; `--` ends them.
 fn mcp_add_args(server: &McpServer, scope: Option<&str>, env_flag: &str) -> Vec<String> {
-    let mut args = vec!["mcp".into(), "add".into()];
+    let mut args = vec!["mcp".into(), "add".into(), NAME.into()];
     if let Some(scope) = scope {
         args.extend(["--scope".into(), scope.into()]);
     }
     for (k, v) in &server.env {
         args.extend([env_flag.into(), format!("{k}={v}")]);
     }
-    args.push(NAME.into());
     args.push("--".into());
     args.push(server.command.clone());
     args.extend(server.args.iter().cloned());
@@ -476,11 +477,11 @@ mod tests {
             [
                 "mcp",
                 "add",
+                "hermitbox",
                 "--scope",
                 "user",
                 "--env",
                 "LIMA_HOME=/l",
-                "hermitbox",
                 "--",
                 "/x/limactl",
                 "shell",
