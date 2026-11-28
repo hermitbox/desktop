@@ -136,8 +136,11 @@ pub async fn fetch(
         let chunk = chunk.map_err(http)?;
         hasher.update(&chunk);
         file.write_all(&chunk).await.map_err(io)?;
+        // One report per 8 MiB, not per chunk.
+        if (done >> 23) != ((done + chunk.len() as u64) >> 23) {
+            progress(done + chunk.len() as u64, total);
+        }
         done += chunk.len() as u64;
-        progress(done, total);
     }
     file.flush().await.map_err(io)?;
     drop(file);

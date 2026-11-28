@@ -18,9 +18,11 @@ impl Lima {
         Self { data }
     }
 
-    /// The app's own `LIMA_HOME`, so `limactl list` in the user's shell never sees it.
+    /// The app's own `LIMA_HOME`, so `limactl list` in the user's shell never sees it. It sits in
+    /// the home directory, not the app's data directory: Lima puts SSH sockets under it, and a Unix
+    /// socket's path must stay under macOS's 104 bytes (`~/Library/Application Support/…` did not).
     pub fn home(&self) -> PathBuf {
-        self.data.join("lima")
+        lima_home(&dirs::home_dir().unwrap_or_else(|| self.data.clone()))
     }
 
     fn dist(&self) -> PathBuf {
@@ -157,6 +159,19 @@ impl Lima {
     }
 }
 
+pub fn lima_home(home: &std::path::Path) -> PathBuf {
+    home.join(".hermitbox-lima")
+}
+
+/// The longest socket Lima makes for the instance: `<LIMA_HOME>/<instance>/ssh.sock.<16 digits>`.
+pub fn longest_socket(lima_home: &std::path::Path) -> usize {
+    lima_home
+        .join(INSTANCE)
+        .join("ssh.sock.1234567890123456")
+        .as_os_str()
+        .len()
+}
+
 /// The instance: our pinned Ubuntu image, no home-directory mount (a mount is the user's choice
 /// for a project), no container engine of Lima's own, and only the API's ports forwarded.
 pub fn template_yaml() -> Result<String, HostError> {
@@ -193,6 +208,13 @@ pub fn template_yaml() -> Result<String, HostError> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn sockets_fit_macos_path_limit_for_long_user_names() {
+        // UNIX_PATH_MAX on macOS is 104 bytes including the terminating NUL.
+        let home = std::path::Path::new("/Users").join("a".repeat(32));
+        assert!(super::longest_socket(&super::lima_home(&home)) < 104);
+    }
+
     #[test]
     fn the_template_pins_its_image_and_forwards_only_the_api() {
         let yaml = super::template_yaml().unwrap();
