@@ -170,7 +170,9 @@ pub async fn run(
             let t = Instant::now();
             let agent_base = token["url"].as_str().unwrap_or_default().trim_end_matches('/').to_owned();
             let bearer = format!("Bearer {}", token["token"].as_str().unwrap_or_default());
-            let server = r#"mkdir -p /tmp/preview && cd /tmp/preview && printf 'hello from hermitbox' > index.html && exec python3 -m http.server 8080"#;
+            // In the sandbox's working directory: the plain process tier lets a sandbox write there,
+            // not /tmp.
+            let server = r#"mkdir -p preview && cd preview && printf 'hello from hermitbox' > index.html && exec python3 -m http.server 8080"#;
             let agent_call = |method: reqwest::Method, path: &str| {
                 api.http.request(method, format!("{agent_base}/_hermitbox{path}")).header("authorization", &bearer)
             };
