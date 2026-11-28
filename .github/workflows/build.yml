@@ -16,9 +16,11 @@ on:
 permissions:
   contents: read
 
+# A new push waits for the running build rather than cancelling it: a self-test on macOS takes
+# about 25 minutes, and a cancelled one tells nothing.
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
@@ -259,3 +261,5 @@ jobs:
         env:
           DESKTOP_SIGNING_KEY: ${{ secrets.HERMITBOXD_RELEASE_KEY }}
         run: sh scripts/publish.sh dist
+      - name: Download what was published and check it
+        run: bun scripts/check-download.ts https://dl.hbx.sh/desktop/downloads.json

@@ -37,7 +37,8 @@ const pem = process.env.DESKTOP_SIGNING_KEY
 if (!pem) throw new Error('DESKTOP_SIGNING_KEY holds no key')
 const key = privateKey(pem)
 const pub = createPublicKey(key)
-const pinned = new URL('../keys/desktop-release.pem', import.meta.url)
+// DESKTOP_RELEASE_PEM stands in for the committed key in a local test.
+const pinned = process.env.DESKTOP_RELEASE_PEM ?? new URL('../keys/desktop-release.pem', import.meta.url)
 if (existsSync(pinned)) {
   const want = createPublicKey(readFileSync(pinned, 'utf8')).export({ type: 'spki', format: 'der' })
   if (!want.equals(pub.export({ type: 'spki', format: 'der' }))) throw new Error("The key's public half is not keys/desktop-release.pem")
