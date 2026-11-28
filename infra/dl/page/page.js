@@ -20,7 +20,17 @@
     return e
   }
   const targets = document.getElementById('targets')
-  for (const [name, href] of AGENTS) targets.append(el('a', { class: 'hb-agent__target', href }, el('small', {}, 'add to'), name))
+  // The design system's plug icon (12px grid), as the app draws it.
+  const plug = () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    for (const [k, v] of Object.entries({ class: 'hb-icon', width: 12, height: 12, viewBox: '0 0 12 12', 'shape-rendering': 'crispEdges', 'aria-hidden': 'true' })) svg.setAttribute(k, v)
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    path.setAttribute('fill', 'currentColor')
+    path.setAttribute('d', 'M3 1h1v1h-1zM8 1h1v1h-1zM3 2h1v1h-1zM8 2h1v1h-1zM2 3h8v1h-8zM2 4h8v1h-8zM2 5h8v1h-8zM3 6h6v1h-6zM4 7h4v1h-4zM5 8h2v1h-2zM5 9h2v1h-2zM5 10h2v1h-2z')
+    svg.append(path)
+    return svg
+  }
+  for (const [name, href] of AGENTS) targets.append(el('a', { class: 'hb-agent__target', href }, plug(), el('small', {}, 'add to'), name))
   const mb = (n) => `${(n / 1048576).toFixed(0)} MB`
   try {
     const latest = await (await fetch('/desktop/latest.json', { cache: 'no-cache' })).json()

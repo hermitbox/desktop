@@ -182,7 +182,10 @@ pub fn template_yaml() -> Result<String, HostError> {
          portForwards:\n\
          - guestIP: 127.0.0.1\n  guestPortRange: [7331, 7350]\n  hostIP: 127.0.0.1\n\
          - guestIP: 0.0.0.0\n  guestPortRange: [1, 65535]\n  ignore: true\n\
-         - guestIP: 127.0.0.1\n  guestPortRange: [1, 65535]\n  ignore: true\n",
+         - guestIP: 127.0.0.1\n  guestPortRange: [1, 65535]\n  ignore: true\n\
+         # hermitbox's systemd user service keeps running after the shell that started it ends.\n\
+         provision:\n\
+         - mode: system\n  script: |\n    #!/bin/sh\n    loginctl enable-linger \"$LIMA_CIDATA_USER\"\n",
         url = image.url,
         sha = image.sha256,
     ))

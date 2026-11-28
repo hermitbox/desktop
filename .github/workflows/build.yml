@@ -9,7 +9,7 @@ name: Build
 # the packages to dl.hbx.sh.
 on:
   push:
-    branches: [main, 'claude/**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

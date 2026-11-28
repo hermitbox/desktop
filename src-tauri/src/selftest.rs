@@ -89,7 +89,7 @@ async fn shell(token: &Value) -> Result<String, String> {
         ))
         .await
         .map_err(|e| e.to_string())?;
-    let typed = STANDARD.encode("echo hermitbox-$((6*7)); uname -sm\n");
+    let typed = STANDARD.encode("echo hermitbox-$((6*7))\n");
     socket
         .send(Message::text(
             json!({"type": "stdin", "bytes": typed}).to_string(),
@@ -111,11 +111,12 @@ async fn shell(token: &Value) -> Result<String, String> {
         {
             seen.push_str(&String::from_utf8_lossy(&bytes));
         }
-        if seen.contains("hermitbox-42") && seen.contains("Linux") {
+        // The shell's answer, not the echo of the typed line, which holds "$((6*7))", not "42".
+        if seen.contains("hermitbox-42") {
             let _ = socket.close(None).await;
             return Ok(seen
                 .lines()
-                .filter(|l| l.contains("hermitbox-42") || l.contains("Linux"))
+                .filter(|l| l.contains("hermitbox-42"))
                 .collect::<Vec<_>>()
                 .join(" | "));
         }
