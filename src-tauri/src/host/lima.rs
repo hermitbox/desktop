@@ -98,7 +98,7 @@ impl Lima {
 
     pub async fn prepare(&self, report: Report<'_>) -> Result<(), HostError> {
         self.install_lima(report).await?;
-        std::fs::create_dir_all(self.home()).map_err(io("making LIMA_HOME"))?;
+        crate::make_dirs(&self.home(), 0o700).map_err(io("making LIMA_HOME"))?;
         let status = self.status().await?;
         if status.as_deref() == Some("Running") {
             return Ok(());

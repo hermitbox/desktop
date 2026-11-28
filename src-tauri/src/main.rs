@@ -17,7 +17,7 @@ fn main() {
                     .unwrap_or_else(|| panic!("unknown agent {id}"))
             });
         let data = hermitbox_desktop::data_dir();
-        std::fs::create_dir_all(&data).expect("the app's data directory");
+        hermitbox_desktop::make_dirs(&data, 0o700).expect("the app's data directory");
         let runtime = tokio::runtime::Runtime::new().expect("a runtime");
         let layer = hermitbox_desktop::host::Layer::for_this_machine(data.clone());
         let result = runtime.block_on(hermitbox_desktop::selftest::run(

@@ -360,7 +360,7 @@ pub fn put_json_entry(file: &Path, key: &str, value: Option<Value>) -> Result<()
         }
     }
     if let Some(parent) = file.parent() {
-        std::fs::create_dir_all(parent).map_err(io("making the directory of"))?;
+        crate::make_dirs(parent, 0o755).map_err(io("making the directory of"))?;
     }
     if let Some(text) = &existing {
         std::fs::write(file.with_extension("json.bak"), text).map_err(io("backing up"))?;

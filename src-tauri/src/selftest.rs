@@ -172,6 +172,7 @@ pub async fn run(
             let bearer = format!("Bearer {}", token["token"].as_str().unwrap_or_default());
             let server = r#"mkdir -p /tmp/preview && cd /tmp/preview && printf 'hello from hermitbox' > index.html && exec python3 -m http.server 8080"#;
             let started = api.http.post(format!("{agent_base}/_hermitbox/processes")).header("authorization", &bearer)
+                .header("idempotency-key", format!("desktop-self-test-{}", std::process::id()))
                 .json(&json!({ "command": ["sh", "-c", server] })).send().await.map_err(|e| e.to_string())?;
             if !started.status().is_success() {
                 return Err(format!("starting the preview server: {} {}", started.status(), started.text().await.unwrap_or_default()));
@@ -212,6 +213,25 @@ pub async fn run(
                     return Err(format!("{} reads {state:?} after connecting", agent.name()));
                 }
                 step(&mut report, "agent connected", t, json!({ "agent": agent.name(), "server": server }));
+                if agent == Agent::ClaudeCode {
+                    // Claude Code's own health check starts the server and speaks MCP to it: the
+                    // proof that the agent reaches hermitbox, through Lima or WSL where there is one.
+                    let t = Instant::now();
+                    let claude = agents::which("claude").ok_or("claude is not on PATH")?;
+                    let mut list = tokio::process::Command::new(claude);
+                    list.args(["mcp", "list"]).stdin(std::process::Stdio::null());
+                    crate::host::env::quiet(&mut list);
+                    let out = tokio::time::timeout(Duration::from_secs(180), list.output())
+                        .await
+                        .map_err(|_| "claude mcp list took over 3 minutes")?
+                        .map_err(|e| e.to_string())?;
+                    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+                    let line = text.lines().find(|l| l.starts_with("hermitbox:")).unwrap_or_default().to_owned();
+                    if !line.contains("Connected") {
+                        return Err(format!("claude mcp list: {text}{}", String::from_utf8_lossy(&out.stderr)));
+                    }
+                    step(&mut report, "agent reaches hermitbox", t, json!(line));
+                }
             }
             Ok::<(), String>(())
         }

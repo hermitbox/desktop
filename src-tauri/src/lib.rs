@@ -36,6 +36,29 @@ pub fn data_dir() -> PathBuf {
         .join("dev.hermitbox.desktop")
 }
 
+/// Makes `path` and any missing parents. New parents are 0755 and `path` itself `leaf` on Unix,
+/// whatever the session's umask: a desktop session's 002 would leave a new `~/.local` group-writable,
+/// and hermitbox's installer refuses a managed path that others can write.
+pub fn make_dirs(path: &std::path::Path, leaf: u32) -> std::io::Result<()> {
+    if path.is_dir() {
+        return Ok(());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o755)
+            .create(path)?;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(leaf))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = leaf;
+        std::fs::create_dir_all(path)
+    }
+}
+
 impl App {
     pub fn new(data: PathBuf) -> Self {
         Self {
@@ -61,6 +84,28 @@ impl App {
     }
 }
 
+#[cfg(all(test, unix))]
+mod tests {
+    #[test]
+    fn new_parents_are_not_group_writable_under_a_loose_umask() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        // SAFETY: tests in this module set no other process state.
+        let old = unsafe { libc_umask(0o002) };
+        let leaf = dir.path().join(".local/share/app");
+        super::make_dirs(&leaf, 0o700).unwrap();
+        unsafe { libc_umask(old) };
+        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&dir.path().join(".local")), 0o755);
+        assert_eq!(mode(&leaf), 0o700);
+    }
+
+    unsafe extern "C" {
+        #[link_name = "umask"]
+        fn libc_umask(mask: u32) -> u32;
+    }
+}
+
 #[tauri::command]
 fn host_info(app: State<'_, App>) -> Value {
     json!({
@@ -81,7 +126,7 @@ async fn host_start(app: State<'_, App>, on_progress: Channel<Progress>) -> Resu
     {
         return Ok(json!({ "url": c.url }));
     }
-    std::fs::create_dir_all(&app.data).map_err(|e| e.to_string())?;
+    make_dirs(&app.data, 0o700).map_err(|e| e.to_string())?;
     let report = |p: Progress| {
         let _ = on_progress.send(p);
     };
