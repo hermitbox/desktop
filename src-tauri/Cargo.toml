@@ -1,0 +1,43 @@
+[package]
+name = "hermitbox-desktop"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "AGPL-3.0-only"
+description = "Hermitbox Desktop: runs hermitbox on this machine and shows its sandboxes"
+publish = false
+
+[lib]
+name = "hermitbox_desktop"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "hermitbox-desktop"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "=2.8.0", features = [] }
+
+[dependencies]
+tauri = { version = "=2.13.0", features = [] }
+tauri-plugin-opener = "=2.7.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "time", "sync", "fs", "io-util"] }
+futures-util = "0.3"
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+dirs = "6"
+thiserror = "2"
+url = "2"
+tokio-tungstenite = { version = "0.27", default-features = false, features = ["connect", "handshake"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

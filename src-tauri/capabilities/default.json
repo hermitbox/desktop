@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The main window: core events and opening hermitbox's docs in the browser.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://hermitbox.dev/*" }, { "url": "https://docs.hermitbox.dev/*" }, { "url": "https://hbx.sh/*" }, { "url": "https://dl.hbx.sh/*" }]
+    }
+  ]
+}

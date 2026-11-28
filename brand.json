@@ -1,0 +1,34 @@
+{
+  "designSystem": {
+    "source": "https://claude.ai/artifact/UEdfq9j15HrdpbhCy3Aexf",
+    "version": "1795865510-b0d4",
+    "root": "project/",
+    "files": {
+      "components/bundle.css": "119a1ccf8b02168a48da2389c5a73bd0beaada5640d3931fda95d59322d8f44e",
+      "components/bundle.js": "c74faecb4ac7b74cf8840e40ea23bfab48d6de1261fcfea92c858f4679b17d1b",
+      "fonts/DepartureMono-Regular.woff2": "5b4fed1daa90708aa9c6ee1190abca9dc22164a1c1def0020386e46b61038cfb",
+      "fonts/Redaction20-Bold.woff2": "5cf9fd819449b70c87f14652eab477246256a0596252a45256beec4870aa5a8e",
+      "fonts/Redaction20-Regular.woff2": "2d97de61b090a66ee20b9650a3361705a6cfd40910a4b9541a230b57be2b72a1",
+      "fonts/Redaction50-Bold.woff2": "fe82ef88fcfad795213cc62717d7ed72069719be9dc32b531ada5a1467725d60",
+      "fonts/Redaction50-Regular.woff2": "235dd4f59620c355c8cddd29aebe7bffa7c323cb0dddb6064da60facd8927f31",
+      "fonts/SchibstedGrotesk-Variable.woff2": "0710caa3e5fb5736c5b6a83ca16631f391ffd339957ca6d7534e15b25ba30921",
+      "tokens.css": "2cb58182698724771b41ffb2e09ae2d806be8facd1b712553b05b056c14ec7f6"
+    }
+  },
+  "appIcons": {
+    "source": "https://claude.ai/artifact/7VfsdM8H7fRdpgSuYqEKZw",
+    "version": "1795864424-2d72",
+    "root": "i/",
+    "files": {
+      "dmg.png": "1f516923433ea9ad79e4f0551e5369b6735b8d5e01149c50b0e75bf55e2ef0ec",
+      "favicon-mono.svg": "261142028262a342c337b0eef2a6fadc81ce7c41305f8e14726a99efc3d70e75",
+      "favicon.svg": "428b7f7e51cd99ae129da718231b04c5c0a71e565b5a8e53862809cf9d78c797",
+      "header.png": "af96dc34696c7618fb9599b34891622554b4689c0b6a378fa5cd883e922e1399",
+      "icon-512.png": "3dd6c662287f3a37d0cc26dbf712af037e0d8e1c507717359df4e9f8a9056e1b",
+      "icon-maskable-512.png": "c7ceb7708100b75c5ea4af4b7b3546d4c37b4e34c3a0ee860e765cf562e5ed3f",
+      "mac.png": "44bffb164251fae91a51b7cc407a037283d4559230eaedaa2fb7d1402233fa3d",
+      "win.png": "c7f225d925165d0d5b22d46c20dde16baab9ea91ef017cf1ba7e7d60eda8422b",
+      "wizard.png": "75f3175b7816d5bddabe2d19649a05c0ba4808335343844616ef19a4ee6a1ca2"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# dl.hbx.sh: Hermitbox Desktop's downloads (src/index.ts), files in R2, the page in static assets
+# (built into ./public by build.mjs from page/ and the vendored design system).
+name = "hermitbox-dl"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+routes = [
+  { pattern = "dl.hbx.sh", custom_domain = true },
+]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/desktop/*"]
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "hermitbox-downloads"
