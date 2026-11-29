@@ -33,7 +33,7 @@ const attr = (text) =>
 writeFileSync(
   page,
   readFileSync(page, 'utf8')
-    .replace('id="logo"></a>', `id="logo">${logo}</a>`)
+    .replace('id="logo">', `id="logo">${logo}`)
     .replace('__AGENT_PROMPT__', attr(constant('AGENT_PROMPT'))),
 )
 const docs = constant('AGENT_DOCS')

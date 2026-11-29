@@ -12,7 +12,7 @@
 <script src="/brand/components/bundle.js"></script>
 </head>
 <body class="hb">
-<header class="top"><a class="hb-logo" href="https://hermitbox.dev" aria-label="Hermitbox" id="logo"></a><span class="grow"></span><a class="hb-link hb-link--quiet" href="https://docs.hermitbox.dev">Docs</a></header>
+<header class="top"><a class="hb-logo" href="https://hermitbox.dev" id="logo"><span class="sr">Hermitbox</span></a><span class="grow"></span><a class="hb-link hb-link--quiet" href="https://docs.hermitbox.dev">Docs</a></header>
 <section class="hero">
   <div class="scene" data-hb-scene data-time="deep" data-crabs="3" data-px="3" data-sky="0.66" data-shore="0.78" data-fade-bottom="#0A1150"></div>
   <div class="over">
@@ -35,7 +35,7 @@
       <div><h3 class="h3">macOS</h3><p>The app is ad-hoc signed and not notarised by Apple. The first time you open it, macOS blocks it: open <b>System Settings › Privacy &amp; Security</b> and click <b>Open Anyway</b>. You do this once.</p></div>
       <div><h3 class="h3">Windows</h3><p>The installer carries a self-signed certificate that Windows does not trust. SmartScreen says so: click <b>More info › Run anyway</b>. Once. WSL must be on; if it is off, Windows asks an administrator to turn it on.</p></div>
       <div><h3 class="h3">Linux</h3><p>The AppImage runs as you, no root. The .deb and .rpm install with your package manager. Linux packages carry no platform signature.</p></div>
-      <div><h3 class="h3">Check a download</h3><p>Every file's SHA-512 is listed beside it and in <a class="hb-link" id="sums" href="#">SHA512SUMS</a>. Compare with <code class="hb-code-inline">sha512sum Hermitbox-*</code> (or <code class="hb-code-inline">shasum -a 512</code>, <code class="hb-code-inline">Get-FileHash -Algorithm SHA512</code>). <span id="pq">Post-quantum (ML-DSA-65) statements over each file are not published yet; until they are, the digest is the whole check.</span></p></div>
+      <div><h3 class="h3">Check a download</h3><p>Every file's SHA-512 is listed beside it and in <a class="hb-link" id="sums" href="/desktop/downloads.json">SHA512SUMS</a>. Compare with <code class="hb-code-inline">sha512sum Hermitbox-*</code> (or <code class="hb-code-inline">shasum -a 512</code>, <code class="hb-code-inline">Get-FileHash -Algorithm SHA512</code>). <span id="pq">Post-quantum (ML-DSA-65) statements over each file are not published yet; until they are, the digest is the whole check.</span></p></div>
     </div>
   </section>
   <section>
