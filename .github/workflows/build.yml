@@ -40,6 +40,10 @@ jobs:
           bun-version: 1.4.4
       - name: The design system is vendored unchanged
         run: node scripts/check-brand.mjs
+      - name: Formatting and lints (Biome, as hermitbox)
+        run: |
+          bun install --frozen-lockfile
+          bunx biome ci .
       - run: bun install --frozen-lockfile
         working-directory: ui
       - name: Types and Svelte
