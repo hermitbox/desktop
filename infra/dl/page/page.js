@@ -105,8 +105,10 @@
       return {
         prefixes: arch ? [`macos-${arch}`] : ['macos-aarch64', 'macos-x86_64'],
       }
-    // Windows on Arm runs the x86_64 installer under emulation.
-    if (os === 'windows') return { prefixes: ['windows-x86_64'] }
+    // Windows on Arm would emulate the app, but WSL runs an Arm Linux there, and the app carries only
+    // the x86_64 WSL image: such a machine is not matched until an Arm image exists.
+    if (os === 'windows' && arch !== 'aarch64')
+      return { prefixes: ['windows-x86_64'] }
     if (os === 'linux' && arch) return { prefixes: [`linux-${arch}`] }
     return { prefixes: [] }
   }

@@ -54,6 +54,11 @@ const visitors = [
     first: ['Windows'],
   },
   {
+    name: 'Windows on Arm, client hints',
+    hints: { platform: 'Windows', architecture: 'arm' },
+    first: [],
+  },
+  {
     name: 'Android phone',
     platform: 'Linux armv8l',
     ua: 'Mozilla/5.0 (Linux; Android 15) Mobile',
