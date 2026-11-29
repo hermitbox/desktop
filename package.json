@@ -1,0 +1,12 @@
+{
+  "name": "hermitbox-desktop-tools",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "format": "biome check --write .",
+    "lint": "biome ci ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.4.8"
+  }
+}
