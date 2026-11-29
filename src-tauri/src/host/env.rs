@@ -64,9 +64,18 @@ pub fn login_path() -> Option<&'static str> {
             .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
             .unwrap_or_default();
         let home = std::env::var("HOME").unwrap_or_default();
-        let extra = [format!("{home}/.local/bin"), "/opt/homebrew/bin".into(), "/usr/local/bin".into()];
+        let extra = [
+            format!("{home}/.local/bin"),
+            "/opt/homebrew/bin".into(),
+            "/usr/local/bin".into(),
+        ];
         let mut seen = Vec::<String>::new();
-        for part in login.split(':').chain(own.split(':')).map(str::to_owned).chain(extra) {
+        for part in login
+            .split(':')
+            .chain(own.split(':'))
+            .map(str::to_owned)
+            .chain(extra)
+        {
             if !part.is_empty() && !seen.contains(&part) {
                 seen.push(part);
             }

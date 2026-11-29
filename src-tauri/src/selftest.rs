@@ -20,45 +20,80 @@ struct Api {
 }
 
 impl Api {
-    async fn call(&self, method: reqwest::Method, path: &str, body: Option<Value>) -> Result<Value, String> {
-        let mut request = self.http.request(method.clone(), format!("{}{path}", self.base)).bearer_auth(&self.key);
+    async fn call(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<Value, String> {
+        let mut request = self
+            .http
+            .request(method.clone(), format!("{}{path}", self.base))
+            .bearer_auth(&self.key);
         if let Some(body) = body {
             request = request.json(&body);
         }
-        let response = request.send().await.map_err(|e| format!("{method} {path}: {e}"))?;
+        let response = request
+            .send()
+            .await
+            .map_err(|e| format!("{method} {path}: {e}"))?;
         let status = response.status();
         let text = response.text().await.unwrap_or_default();
         if !status.is_success() {
             return Err(format!("{method} {path}: {status} {text}"));
         }
-        Ok(if text.is_empty() { Value::Null } else { serde_json::from_str(&text).unwrap_or(Value::String(text)) })
+        Ok(if text.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str(&text).unwrap_or(Value::String(text))
+        })
     }
 }
 
 fn step(report: &mut Value, name: &str, started: Instant, detail: Value) {
     let ms = started.elapsed().as_millis() as u64;
     eprintln!("[self-test] {name}: {ms} ms {detail}");
-    report["steps"].as_array_mut().unwrap().push(json!({ "step": name, "ms": ms, "detail": detail }));
+    report["steps"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "step": name, "ms": ms, "detail": detail }));
 }
 
 /// The terminal: type a command and wait for its answer, as a person at the shell would.
 async fn shell(token: &Value) -> Result<String, String> {
-    let url = token["url"].as_str().ok_or("token has no url")?.trim_end_matches('/');
+    let url = token["url"]
+        .as_str()
+        .ok_or("token has no url")?
+        .trim_end_matches('/');
     let url = format!("{}/_hermitbox/terminal", url.replacen("http", "ws", 1));
-    let mut request = url.as_str().into_client_request().map_err(|e| e.to_string())?;
-    let protocols = format!("hermitbox, hermitbox-token.{}", token["token"].as_str().unwrap_or_default());
-    request
-        .headers_mut()
-        .insert("Sec-WebSocket-Protocol", protocols.parse().map_err(|_| "token is not a header value")?);
-    let (mut socket, _) =
-        tokio_tungstenite::connect_async(request).await.map_err(|e| format!("terminal {url}: {e}"))?;
+    let mut request = url
+        .as_str()
+        .into_client_request()
+        .map_err(|e| e.to_string())?;
+    let protocols = format!(
+        "hermitbox, hermitbox-token.{}",
+        token["token"].as_str().unwrap_or_default()
+    );
+    request.headers_mut().insert(
+        "Sec-WebSocket-Protocol",
+        protocols
+            .parse()
+            .map_err(|_| "token is not a header value")?,
+    );
+    let (mut socket, _) = tokio_tungstenite::connect_async(request)
+        .await
+        .map_err(|e| format!("terminal {url}: {e}"))?;
     socket
-        .send(Message::text(json!({"type": "resize", "cols": 100, "rows": 30}).to_string()))
+        .send(Message::text(
+            json!({"type": "resize", "cols": 100, "rows": 30}).to_string(),
+        ))
         .await
         .map_err(|e| e.to_string())?;
     let typed = STANDARD.encode("echo hermitbox-$((6*7))\n");
     socket
-        .send(Message::text(json!({"type": "stdin", "bytes": typed}).to_string()))
+        .send(Message::text(
+            json!({"type": "stdin", "bytes": typed}).to_string(),
+        ))
         .await
         .map_err(|e| e.to_string())?;
     let mut seen = String::new();
@@ -70,22 +105,34 @@ async fn shell(token: &Value) -> Result<String, String> {
         let Ok(event) = serde_json::from_str::<Value>(&text) else {
             continue;
         };
-        if let Some(bytes) = event["bytes"].as_str().and_then(|b| STANDARD.decode(b).ok()) {
+        if let Some(bytes) = event["bytes"]
+            .as_str()
+            .and_then(|b| STANDARD.decode(b).ok())
+        {
             seen.push_str(&String::from_utf8_lossy(&bytes));
         }
         // The shell's answer, not the echo of the typed line, which holds "$((6*7))", not "42".
         if seen.contains("hermitbox-42") {
             let _ = socket.close(None).await;
-            return Ok(seen.lines().filter(|l| l.contains("hermitbox-42")).collect::<Vec<_>>().join(" | "));
+            return Ok(seen
+                .lines()
+                .filter(|l| l.contains("hermitbox-42"))
+                .collect::<Vec<_>>()
+                .join(" | "));
         }
     }
     Err(format!("the terminal never answered; it printed: {seen:?}"))
 }
 
-pub async fn run(layer: Layer, data: PathBuf, out: PathBuf, agent: Option<Agent>) -> Result<(), String> {
-    let mut report =
-        json!({ "platform": std::env::consts::OS, "arch": std::env::consts::ARCH, "layer": layer.name(), "steps": [] });
-    let write = |report: &Value| std::fs::write(&out, serde_json::to_string_pretty(report).unwrap());
+pub async fn run(
+    layer: Layer,
+    data: PathBuf,
+    out: PathBuf,
+    agent: Option<Agent>,
+) -> Result<(), String> {
+    let mut report = json!({ "platform": std::env::consts::OS, "arch": std::env::consts::ARCH, "layer": layer.name(), "steps": [] });
+    let write =
+        |report: &Value| std::fs::write(&out, serde_json::to_string_pretty(report).unwrap());
     let all = Instant::now();
     let result = async {
         let t = Instant::now();

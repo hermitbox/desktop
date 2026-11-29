@@ -18,11 +18,16 @@ const types = {
 const server = createServer(async (req, res) => {
   const path = join(
     dist,
-    decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/$/, '/index.html'),
+    decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(
+      /^\/$/,
+      '/index.html',
+    ),
   )
   try {
     res
-      .writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' })
+      .writeHead(200, {
+        'content-type': types[extname(path)] ?? 'application/octet-stream',
+      })
       .end(await readFile(path))
   } catch {
     res.writeHead(404).end()
@@ -36,13 +41,21 @@ page.on('pageerror', (e) => errors.push(e.message))
 // The mock has no sandbox agent to open a terminal on; every other console error fails the run.
 page.on(
   'console',
-  (m) => m.type() === 'error' && !m.text().includes('_hermitbox/terminal') && errors.push(m.text()),
+  (m) =>
+    m.type() === 'error' &&
+    !m.text().includes('_hermitbox/terminal') &&
+    errors.push(m.text()),
 )
-await page.addInitScript({ path: new URL('mock-tauri.js', import.meta.url).pathname })
+await page.addInitScript({
+  path: new URL('mock-tauri.js', import.meta.url).pathname,
+})
 await page.goto(`http://127.0.0.1:${port}/`)
 const expect = async (text) => {
   try {
-    await page.getByText(text, { exact: false }).first().waitFor({ timeout: 5000 })
+    await page
+      .getByText(text, { exact: false })
+      .first()
+      .waitFor({ timeout: 5000 })
   } catch {
     errors.push(`never showed ${JSON.stringify(text)}`)
   }
@@ -60,9 +73,16 @@ await page.getByRole('tab', { name: 'Agents' }).click()
 await expect('Connect your agent')
 await expect('Install Hermitbox and set it up for me')
 await expect('or add to your agent')
-if (await page.getByText('ChatGPT').count()) errors.push('the agents page shows ChatGPT')
-const copy = await page.locator('.hb-agent__copy--primary').getAttribute('data-copy-text')
-if (!copy?.startsWith('Install Hermitbox on this machine and connect yourself to it.'))
+if (await page.getByText('ChatGPT').count())
+  errors.push('the agents page shows ChatGPT')
+const copy = await page
+  .locator('.hb-agent__copy--primary')
+  .getAttribute('data-copy-text')
+if (
+  !copy?.startsWith(
+    'Install Hermitbox on this machine and connect yourself to it.',
+  )
+)
   errors.push(`the prompt copies ${JSON.stringify(copy)}`)
 await page.screenshot({ path: `${out}/agents.png` })
 await page.getByRole('tab', { name: 'This machine' }).click()

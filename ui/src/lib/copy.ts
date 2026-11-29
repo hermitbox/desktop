@@ -2,7 +2,9 @@
  * text is selected and the button says "copy by hand". The design system's bindCopy reports
  * "copied" either way, so these buttons use their own attribute and this handler. */
 export function bindCopyText(root: HTMLElement) {
-  for (const button of root.querySelectorAll<HTMLButtonElement>('[data-copy-text]')) {
+  for (const button of root.querySelectorAll<HTMLButtonElement>(
+    '[data-copy-text]',
+  )) {
     if (button.dataset.copyBound) continue
     button.dataset.copyBound = '1'
     button.addEventListener('click', async () => {

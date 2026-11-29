@@ -8,9 +8,19 @@
       'AppImage for any distribution; .deb and .rpm for your package manager',
       { appimage: 'AppImage', deb: '.deb', rpm: '.rpm' },
     ],
-    ['macos-aarch64', 'macOS, Apple silicon', 'macOS 13 or later', { dmg: '.dmg' }],
+    [
+      'macos-aarch64',
+      'macOS, Apple silicon',
+      'macOS 13 or later',
+      { dmg: '.dmg' },
+    ],
     ['macos-x86_64', 'macOS, Intel', 'macOS 13 or later', { dmg: '.dmg' }],
-    ['windows-x86_64', 'Windows', 'Windows 10 or 11 with WSL2', { exe: 'installer' }],
+    [
+      'windows-x86_64',
+      'Windows',
+      'Windows 10 or 11 with WSL2',
+      { exe: 'installer' },
+    ],
   ]
   // build.mjs puts the app's own links here (ui/src/lib/icons.ts): Cursor's install link, which
   // is one click; the others go to their steps on docs.hermitbox.dev.
@@ -44,7 +54,15 @@
     return svg
   }
   for (const [name, href] of AGENTS)
-    targets.append(el('a', { class: 'hb-agent__target', href }, plug(), el('small', {}, 'add to'), name))
+    targets.append(
+      el(
+        'a',
+        { class: 'hb-agent__target', href },
+        plug(),
+        el('small', {}, 'add to'),
+        name,
+      ),
+    )
   const mb = (n) => `${(n / 1048576).toFixed(0)} MB`
   // The visitor's machine, as the download ids name it. Client hints answer where the browser has
   // them (platform and architecture); otherwise navigator.platform and the user agent. A Mac's
@@ -62,7 +80,10 @@
         'bitness',
       ])
       if (hints) {
-        os = { macOS: 'macos', Windows: 'windows', Linux: 'linux' }[hints.platform] ?? null
+        os =
+          { macOS: 'macos', Windows: 'windows', Linux: 'linux' }[
+            hints.platform
+          ] ?? null
         if (hints.architecture === 'arm') arch = 'aarch64'
         if (hints.architecture === 'x86') arch = 'x86_64'
       }
@@ -77,16 +98,22 @@
     }
     if (!arch && os !== 'macos') {
       if (/aarch64|arm64|armv8/i.test(`${platform} ${ua}`)) arch = 'aarch64'
-      else if (/x86_64|x64|amd64|Win64|WOW64|Win32/i.test(`${platform} ${ua}`)) arch = 'x86_64'
+      else if (/x86_64|x64|amd64|Win64|WOW64|Win32/i.test(`${platform} ${ua}`))
+        arch = 'x86_64'
     }
-    if (os === 'macos') return { prefixes: arch ? [`macos-${arch}`] : ['macos-aarch64', 'macos-x86_64'] }
+    if (os === 'macos')
+      return {
+        prefixes: arch ? [`macos-${arch}`] : ['macos-aarch64', 'macos-x86_64'],
+      }
     // Windows on Arm runs the x86_64 installer under emulation.
     if (os === 'windows') return { prefixes: ['windows-x86_64'] }
     if (os === 'linux' && arch) return { prefixes: [`linux-${arch}`] }
     return { prefixes: [] }
   }
   try {
-    const list = await (await fetch('/desktop/downloads.json', { cache: 'no-cache' })).json()
+    const list = await (
+      await fetch('/desktop/downloads.json', { cache: 'no-cache' })
+    ).json()
     if (!list.files?.length) throw new Error('no files')
     document
       .getElementById('build')
@@ -100,23 +127,24 @@
     document.getElementById('signing').hidden = false
     document.getElementById('sums').href = `/desktop/${list.version}/SHA512SUMS`
     if (list.files.some((f) => f.statement)) {
-      document
-        .getElementById('pq')
-        .replaceChildren(
-          'Each file also has an ML-DSA-65 statement (version, target, SHA-512) signed with the ',
-          el(
-            'a',
-            { class: 'hb-link', href: `/desktop/${list.version}/desktop-release.pem` },
-            'desktop release key',
-          ),
-          '. Check it with OpenSSL 3.5 or later: ',
-          el(
-            'code',
-            { class: 'hb-code-inline' },
-            'openssl pkeyutl -verify -pubin -inkey desktop-release.pem -rawin -in <file>.statement -sigfile <file>.statement.sig',
-          ),
-          ", then compare the statement's SHA-512 with the file's.",
-        )
+      document.getElementById('pq').replaceChildren(
+        'Each file also has an ML-DSA-65 statement (version, target, SHA-512) signed with the ',
+        el(
+          'a',
+          {
+            class: 'hb-link',
+            href: `/desktop/${list.version}/desktop-release.pem`,
+          },
+          'desktop release key',
+        ),
+        '. Check it with OpenSSL 3.5 or later: ',
+        el(
+          'code',
+          { class: 'hb-code-inline' },
+          'openssl pkeyutl -verify -pubin -inkey desktop-release.pem -rawin -in <file>.statement -sigfile <file>.statement.sig',
+        ),
+        ", then compare the statement's SHA-512 with the file's.",
+      )
     }
     const cards = document.getElementById('cards')
     // When the visitor's machine is known, its card holds the page's one main button.
@@ -124,12 +152,21 @@
       // In the card's own order (its first kind is its main download), whatever the list's order.
       const order = Object.keys(kinds)
       const files = list.files
-        .filter((f) => f.id.startsWith(`${prefix}-`) && f.url.startsWith('https://dl.hbx.sh/'))
+        .filter(
+          (f) =>
+            f.id.startsWith(`${prefix}-`) &&
+            f.url.startsWith('https://dl.hbx.sh/'),
+        )
         .sort(
           (a, b) =>
-            order.indexOf(a.id.slice(prefix.length + 1)) - order.indexOf(b.id.slice(prefix.length + 1)),
+            order.indexOf(a.id.slice(prefix.length + 1)) -
+            order.indexOf(b.id.slice(prefix.length + 1)),
         )
-      const body = el('div', { class: 'hb-card__body' }, el('p', { class: 'muted', style: 'margin:0' }, note))
+      const body = el(
+        'div',
+        { class: 'hb-card__body' },
+        el('p', { class: 'muted', style: 'margin:0' }, note),
+      )
       for (const f of files) {
         body.append(
           el(
@@ -149,16 +186,27 @@
                   el(
                     'span',
                     { class: 'sum' },
-                    el('a', { class: 'hb-link', href: f.statement }, 'ML-DSA-65 statement'),
+                    el(
+                      'a',
+                      { class: 'hb-link', href: f.statement },
+                      'ML-DSA-65 statement',
+                    ),
                     ' · ',
-                    el('a', { class: 'hb-link', href: f.signature }, 'signature'),
+                    el(
+                      'a',
+                      { class: 'hb-link', href: f.signature },
+                      'signature',
+                    ),
                   ),
                 ]
               : []),
           ),
         )
       }
-      if (!files.length) body.append(el('p', { class: 'muted' }, 'No build for this machine yet.'))
+      if (!files.length)
+        body.append(
+          el('p', { class: 'muted' }, 'No build for this machine yet.'),
+        )
       return el(
         'div',
         { class: mine ? 'hb-card mine' : 'hb-card' },
@@ -174,7 +222,9 @@
       )
     }
     const machine = await detectMachine()
-    const mine = PLATFORMS.filter(([prefix]) => machine.prefixes.includes(prefix))
+    const mine = PLATFORMS.filter(([prefix]) =>
+      machine.prefixes.includes(prefix),
+    )
     if (mine.length > 1)
       cards.append(
         el(
@@ -184,7 +234,8 @@
         ),
       )
     for (const p of mine) cards.append(card(p, true, false))
-    for (const p of PLATFORMS) if (!mine.includes(p)) cards.append(card(p, false, mine.length > 0))
+    for (const p of PLATFORMS)
+      if (!mine.includes(p)) cards.append(card(p, false, mine.length > 0))
   } catch {
     // The page's own HTML already says no build is published yet, with the Linux install line.
   }

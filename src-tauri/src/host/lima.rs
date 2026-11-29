@@ -52,7 +52,10 @@ impl Lima {
             report(Progress {
                 done: Some(done),
                 total,
-                ..Progress::new("download", format!("Downloading Lima {}", PINS.lima.version))
+                ..Progress::new(
+                    "download",
+                    format!("Downloading Lima {}", PINS.lima.version),
+                )
             })
         })
         .await?;
@@ -68,7 +71,10 @@ impl Lima {
             .await
             .map_err(io("unpacking Lima"))?;
         if !status.success() {
-            return Err(HostError::Unavailable(format!("tar could not unpack {}", archive.display())));
+            return Err(HostError::Unavailable(format!(
+                "tar could not unpack {}",
+                archive.display()
+            )));
         }
         std::fs::rename(&unpacked, self.dist()).map_err(io("placing Lima"))?;
         let _ = std::fs::remove_file(&archive);
@@ -83,7 +89,11 @@ impl Lima {
             .await
             .map_err(io("limactl list"))?;
         let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        Ok(if output.status.success() && !text.is_empty() { Some(text) } else { None })
+        Ok(if output.status.success() && !text.is_empty() {
+            Some(text)
+        } else {
+            None
+        })
     }
 
     pub async fn prepare(&self, report: Report<'_>) -> Result<(), HostError> {
@@ -99,14 +109,18 @@ impl Lima {
             let template = self.data.join("hermitbox.yaml");
             std::fs::write(&template, template_yaml()?).map_err(io("writing the VM template"))?;
             start.arg(format!("--name={INSTANCE}")).arg(&template);
-            report(Progress::new("vm", "Making the Linux VM (the first time downloads Ubuntu, about 600 MB)"));
+            report(Progress::new(
+                "vm",
+                "Making the Linux VM (the first time downloads Ubuntu, about 600 MB)",
+            ));
         } else {
             start.arg(INSTANCE);
             report(Progress::new("vm", "Starting the Linux VM"));
         }
         let output = start.output().await.map_err(io("limactl start"))?;
         if !output.status.success() {
-            let tail = std::fs::read_to_string(self.home().join(INSTANCE).join("ha.stderr.log")).unwrap_or_default();
+            let tail = std::fs::read_to_string(self.home().join(INSTANCE).join("ha.stderr.log"))
+                .unwrap_or_default();
             return Err(HostError::Command {
                 what: "starting the Linux VM".into(),
                 status: output.status.to_string(),
@@ -129,9 +143,17 @@ impl Lima {
     pub fn mcp_server(&self) -> McpServer {
         McpServer {
             command: self.limactl().display().to_string(),
-            args: ["shell", "--workdir", "/", INSTANCE, "sh", "-c", "exec \"$HOME/.local/bin/hermitbox\" mcp"]
-                .map(String::from)
-                .to_vec(),
+            args: [
+                "shell",
+                "--workdir",
+                "/",
+                INSTANCE,
+                "sh",
+                "-c",
+                "exec \"$HOME/.local/bin/hermitbox\" mcp",
+            ]
+            .map(String::from)
+            .to_vec(),
             env: vec![("LIMA_HOME".into(), self.home().display().to_string())],
         }
     }
@@ -143,7 +165,11 @@ pub fn lima_home(home: &std::path::Path) -> PathBuf {
 
 /// The longest socket Lima makes for the instance: `<LIMA_HOME>/<instance>/ssh.sock.<16 digits>`.
 pub fn longest_socket(lima_home: &std::path::Path) -> usize {
-    lima_home.join(INSTANCE).join("ssh.sock.1234567890123456").as_os_str().len()
+    lima_home
+        .join(INSTANCE)
+        .join("ssh.sock.1234567890123456")
+        .as_os_str()
+        .len()
 }
 
 /// The instance: our pinned Ubuntu image, no home-directory mount (a mount is the user's choice
@@ -153,8 +179,10 @@ pub fn template_yaml() -> Result<String, HostError> {
         "aarch64" => "aarch64",
         _ => "x86_64",
     };
-    let image =
-        PINS.guest.here().ok_or_else(|| HostError::Unavailable(format!("no guest image is pinned for {arch}")))?;
+    let image = PINS
+        .guest
+        .here()
+        .ok_or_else(|| HostError::Unavailable(format!("no guest image is pinned for {arch}")))?;
     Ok(format!(
         "# Written by Hermitbox Desktop; it rewrites this file for a new instance.\n\
          vmType: vz\n\

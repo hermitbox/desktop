@@ -8,7 +8,12 @@ import { chromium } from '../../../ui/node_modules/playwright/index.mjs'
 
 const root = new URL('../public/', import.meta.url).pathname
 const list = readFileSync(process.argv[2], 'utf8')
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }
+const types = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+}
 const server = createServer((q, r) => {
   const path = new URL(q.url, 'http://x').pathname
   if (path === '/desktop/downloads.json')
@@ -19,11 +24,17 @@ const server = createServer((q, r) => {
   } catch {
     return r.writeHead(404).end()
   }
-  r.writeHead(200, { 'content-type': types[extname(path || '.html')] ?? 'text/html' }).end(body)
+  r.writeHead(200, {
+    'content-type': types[extname(path || '.html')] ?? 'text/html',
+  }).end(body)
 }).listen(0)
 const url = `http://127.0.0.1:${server.address().port}/`
 const visitors = [
-  { name: 'Linux, client hints', hints: { platform: 'Linux', architecture: 'x86' }, first: ['Linux'] },
+  {
+    name: 'Linux, client hints',
+    hints: { platform: 'Linux', architecture: 'x86' },
+    first: ['Linux'],
+  },
   {
     name: 'Mac, client hints, Apple silicon',
     hints: { platform: 'macOS', architecture: 'arm' },
@@ -56,22 +67,37 @@ let failed = 0
 for (const v of visitors) {
   const page = await browser.newPage()
   await page.addInitScript((v) => {
-    const define = (o, k, value) => Object.defineProperty(o, k, { get: () => value, configurable: true })
+    const define = (o, k, value) =>
+      Object.defineProperty(o, k, { get: () => value, configurable: true })
     if (v.hints === 'throw')
-      define(navigator, 'userAgentData', { getHighEntropyValues: () => Promise.reject(new Error('no')) })
-    else if (v.hints) define(navigator, 'userAgentData', { getHighEntropyValues: async () => v.hints })
+      define(navigator, 'userAgentData', {
+        getHighEntropyValues: () => Promise.reject(new Error('no')),
+      })
+    else if (v.hints)
+      define(navigator, 'userAgentData', {
+        getHighEntropyValues: async () => v.hints,
+      })
     else define(navigator, 'userAgentData', undefined)
     if (v.platform !== undefined) define(navigator, 'platform', v.platform)
     if (v.ua !== undefined) define(navigator, 'userAgent', v.ua)
   }, v)
   await page.goto(url)
   await page.locator('.hb-card').first().waitFor()
-  const titles = await page.locator('.hb-card .hb-card__bar span:first-child').allTextContents()
-  const marked = await page.locator('.hb-card.mine .hb-card__bar span:first-child').allTextContents()
+  const titles = await page
+    .locator('.hb-card .hb-card__bar span:first-child')
+    .allTextContents()
+  const marked = await page
+    .locator('.hb-card.mine .hb-card__bar span:first-child')
+    .allTextContents()
   const pick = (await page.locator('.cards .pick').count()) > 0
   // One main button per page when the machine is known; the Linux card's main one is the AppImage.
-  const primaries = await page.locator('.hb-card .hb-btn--primary').allTextContents()
-  const linuxMain = await page.locator('.hb-card:has-text("Linux") .hb-btn').first().textContent()
+  const primaries = await page
+    .locator('.hb-card .hb-btn--primary')
+    .allTextContents()
+  const linuxMain = await page
+    .locator('.hb-card:has-text("Linux") .hb-btn')
+    .first()
+    .textContent()
   const want = [...v.first, ...usual.filter((t) => !v.first.includes(t))]
   const ok =
     JSON.stringify(titles) === JSON.stringify(want) &&

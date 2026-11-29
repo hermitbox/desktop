@@ -2,7 +2,13 @@
  * polled every 2 s (the public API has no project-wide stream yet); the open sandbox streams
  * its own events and metrics. Not for drawing: the components do that. */
 import type { Hermitbox, Sandbox } from 'hermitbox'
-import { client, type HostInfo, hostInfo, hostStart, type Progress } from './bridge'
+import {
+  client,
+  type HostInfo,
+  hostInfo,
+  hostStart,
+  type Progress,
+} from './bridge'
 
 export type SandboxView = ReturnType<Sandbox['toJSON']>
 export type Page = 'sandboxes' | 'agents' | 'machine'
@@ -36,7 +42,8 @@ export async function refresh() {
       .map((s) => s.toJSON())
       .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
     app.listError = ''
-    if (app.selected && !app.sandboxes.some((s) => s.id === app.selected)) app.selected = null
+    if (app.selected && !app.sandboxes.some((s) => s.id === app.selected))
+      app.selected = null
     if (!app.selected && app.sandboxes[0]) app.selected = app.sandboxes[0].id
   } catch (error) {
     app.listError = error instanceof Error ? error.message : String(error)
@@ -64,13 +71,20 @@ export async function boot() {
     poller = setInterval(refresh, 2000)
   } catch (error) {
     app.error =
-      typeof error === 'string' ? error : error instanceof Error ? error.message : JSON.stringify(error)
+      typeof error === 'string'
+        ? error
+        : error instanceof Error
+          ? error.message
+          : JSON.stringify(error)
     app.phase = 'failed'
   }
 }
 
 /** The lifecycle transitions the design system enables for each state (Lifecycle page). */
-export const VALID: Record<string, readonly ('start' | 'stop' | 'sleep' | 'wake' | 'rest')[]> = {
+export const VALID: Record<
+  string,
+  readonly ('start' | 'stop' | 'sleep' | 'wake' | 'rest')[]
+> = {
   running: ['stop', 'sleep', 'rest'],
   sleeping: ['wake', 'stop', 'rest'],
   stopped: ['start', 'rest'],

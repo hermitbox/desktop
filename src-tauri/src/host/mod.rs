@@ -28,7 +28,12 @@ pub struct Progress {
 
 impl Progress {
     pub fn new(step: &'static str, detail: impl Into<String>) -> Self {
-        Self { step, detail: detail.into(), done: None, total: None }
+        Self {
+            step,
+            detail: detail.into(),
+            done: None,
+            total: None,
+        }
     }
 }
 
@@ -43,7 +48,9 @@ pub struct Connection {
 
 impl std::fmt::Debug for Connection {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Connection").field("url", &self.url).finish_non_exhaustive()
+        f.debug_struct("Connection")
+            .field("url", &self.url)
+            .finish_non_exhaustive()
     }
 }
 
@@ -60,9 +67,16 @@ pub enum HostError {
     #[error("{0}")]
     Fetch(#[from] crate::pins::FetchError),
     #[error("{what}: {source}")]
-    Io { what: String, source: std::io::Error },
+    Io {
+        what: String,
+        source: std::io::Error,
+    },
     #[error("{what} failed ({status}): {output}")]
-    Command { what: String, status: String, output: String },
+    Command {
+        what: String,
+        status: String,
+        output: String,
+    },
     #[error("{0}")]
     Unavailable(String),
 }
@@ -149,7 +163,11 @@ pub async fn run(layer: &Layer, what: &str, script: &str) -> Result<String, Host
         Err(HostError::Command {
             what: what.into(),
             status: output.status.to_string(),
-            output: format!("{text}{}", String::from_utf8_lossy(&output.stderr)).trim().chars().take(4000).collect(),
+            output: format!("{text}{}", String::from_utf8_lossy(&output.stderr))
+                .trim()
+                .chars()
+                .take(4000)
+                .collect(),
         })
     }
 }
@@ -178,10 +196,15 @@ pub fn install_script() -> Result<String, HostError> {
 
 /// hermitbox is running and answers with these credentials.
 pub async fn healthy(connection: &Connection) -> bool {
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(5)).build();
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build();
     let Ok(client) = client else { return false };
     let answer = client
-        .get(format!("{}/v1/project", connection.url.trim_end_matches('/')))
+        .get(format!(
+            "{}/v1/project",
+            connection.url.trim_end_matches('/')
+        ))
         .bearer_auth(&connection.key)
         .send()
         .await;
@@ -212,16 +235,27 @@ pub struct Running {
 /// running, and waits until its API answers.
 pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<Running, HostError> {
     let version = &PINS.hermitbox.version;
-    report(Progress::new("prepare", format!("Getting Linux ready ({})", layer.name())));
+    report(Progress::new(
+        "prepare",
+        format!("Getting Linux ready ({})", layer.name()),
+    ));
     layer.prepare(report).await?;
     report(Progress::new("check", "Looking for hermitbox"));
-    let installed = run(layer, "checking hermitbox", &format!("{HERMITBOX} --version 2>/dev/null || true")).await?;
+    let installed = run(
+        layer,
+        "checking hermitbox",
+        &format!("{HERMITBOX} --version 2>/dev/null || true"),
+    )
+    .await?;
     let mut installed_now = false;
     // An older hermitbox here is upgraded, not merely reinstalled: `hermitbox up` keeps the bundle
     // it already has, and only `hermitbox upgrade` stages the new one, stops the old and starts it.
     let upgrading = !installed.trim().is_empty() && !installed.contains(version.as_str());
     if !installed.contains(version.as_str()) {
-        report(Progress::new("install", format!("Installing hermitbox {version}")));
+        report(Progress::new(
+            "install",
+            format!("Installing hermitbox {version}"),
+        ));
         run(layer, "installing hermitbox", &install_script()?).await?;
         installed_now = true;
     }
@@ -230,17 +264,29 @@ pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<R
         && healthy(&connection).await
     {
         report(Progress::new("ready", "hermitbox is running"));
-        return Ok(Running { connection, supervisor: None, installed_now });
+        return Ok(Running {
+            connection,
+            supervisor: None,
+            installed_now,
+        });
     }
     let verb = if upgrading { "upgrade" } else { "up" };
     report(Progress::new(
         "start",
-        if upgrading { format!("Upgrading hermitbox to {version}") } else { "Starting hermitbox".into() },
+        if upgrading {
+            format!("Upgrading hermitbox to {version}")
+        } else {
+            "Starting hermitbox".into()
+        },
     ));
     let out = std::fs::File::create(&log).map_err(io("creating the log"))?;
     let err = out.try_clone().map_err(io("creating the log"))?;
     let mut command = layer.shell(&format!("exec {HERMITBOX} {verb} </dev/null"));
-    command.stdout(out).stderr(err).stdin(std::process::Stdio::null()).kill_on_drop(false);
+    command
+        .stdout(out)
+        .stderr(err)
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(false);
     let mut child = command.spawn().map_err(io("starting hermitbox up"))?;
     let started = Instant::now();
     let mut exited = None;
@@ -253,8 +299,15 @@ pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<R
         {
             if !status.success() {
                 let tail = std::fs::read_to_string(&log).unwrap_or_default();
-                let tail: String =
-                    tail.lines().rev().take(30).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
+                let tail: String = tail
+                    .lines()
+                    .rev()
+                    .take(30)
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect::<Vec<_>>()
+                    .join("\n");
                 return Err(HostError::Command {
                     what: format!("hermitbox {verb}"),
                     status: status.to_string(),
@@ -275,18 +328,30 @@ pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<R
         {
             report(Progress::new("ready", "hermitbox is running"));
             let supervisor = if exited.is_some() { None } else { Some(child) };
-            return Ok(Running { connection, supervisor, installed_now });
+            return Ok(Running {
+                connection,
+                supervisor,
+                installed_now,
+            });
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    Err(HostError::Unavailable(format!("hermitbox did not answer within 10 minutes of hermitbox {verb}")))
+    Err(HostError::Unavailable(format!(
+        "hermitbox did not answer within 10 minutes of hermitbox {verb}"
+    )))
 }
 
 /// Asks hermitbox what this machine can do (`hermitbox doctor --json`).
 pub async fn doctor(layer: &Layer) -> Result<serde_json::Value, HostError> {
-    let text = run(layer, "hermitbox doctor", &format!("{HERMITBOX} doctor --json")).await?;
-    serde_json::from_str(&text)
-        .map_err(|e| HostError::Unavailable(format!("hermitbox doctor --json printed no JSON: {e}")))
+    let text = run(
+        layer,
+        "hermitbox doctor",
+        &format!("{HERMITBOX} doctor --json"),
+    )
+    .await?;
+    serde_json::from_str(&text).map_err(|e| {
+        HostError::Unavailable(format!("hermitbox doctor --json printed no JSON: {e}"))
+    })
 }
 
 #[cfg(test)]
@@ -309,7 +374,10 @@ mod tests {
 
     #[test]
     fn credentials_never_print_their_key() {
-        let c = Connection { url: "http://127.0.0.1:7331".into(), key: "secret-value".into() };
+        let c = Connection {
+            url: "http://127.0.0.1:7331".into(),
+            key: "secret-value".into(),
+        };
         assert!(!format!("{c:?}").contains("secret-value"));
     }
 }

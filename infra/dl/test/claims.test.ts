@@ -14,6 +14,10 @@ test('only the main Build workflow of hermitbox/desktop may publish', () => {
   expect(mayWrite({ ...good, repository: 'someone/desktop' })).toBe(false)
   expect(mayWrite({ ...good, event_name: 'pull_request' })).toBe(false)
   expect(
-    mayWrite({ ...good, job_workflow_ref: 'hermitbox/desktop/.github/workflows/other.yml@refs/heads/main' }),
+    mayWrite({
+      ...good,
+      job_workflow_ref:
+        'hermitbox/desktop/.github/workflows/other.yml@refs/heads/main',
+    }),
   ).toBe(false)
 })

@@ -37,7 +37,8 @@
       { kind: 'chunk', data: enc(JSON.stringify(value)) },
       { kind: 'end' },
     ]
-    if (path === '/v1/sandboxes' && method === 'GET') return json(200, { sandboxes, data: sandboxes })
+    if (path === '/v1/sandboxes' && method === 'GET')
+      return json(200, { sandboxes, data: sandboxes })
     if (path === '/v1/sandboxes' && method === 'POST') {
       const made = {
         id: `sbx_${nextId++}`,
@@ -104,7 +105,13 @@
       window.__calls = [...(window.__calls ?? []), cmd]
       switch (cmd) {
         case 'host_info':
-          return { os: 'linux', arch: 'x86_64', layer: 'native', hermitbox: '0.2.0', app: '0.1.0' }
+          return {
+            os: 'linux',
+            arch: 'x86_64',
+            layer: 'native',
+            hermitbox: '0.2.0',
+            app: '0.1.0',
+          }
         case 'host_start':
           send(args.onProgress, [
             { step: 'prepare', detail: 'Getting Linux ready (native)' },
@@ -115,27 +122,60 @@
         case 'api_fetch':
           send(
             args.onEvent,
-            answer(args.request.method, args.request.url, args.request.body && atob(args.request.body)),
+            answer(
+              args.request.method,
+              args.request.url,
+              args.request.body && atob(args.request.body),
+            ),
           )
           return null
         case 'api_abort':
           return null
         case 'agents_list':
           return [
-            { agent: 'claude-code', name: 'Claude Code', state: 'connected', how: 'claude mcp add' },
+            {
+              agent: 'claude-code',
+              name: 'Claude Code',
+              state: 'connected',
+              how: 'claude mcp add',
+            },
             {
               agent: 'claude-desktop',
               name: 'Claude Desktop',
               state: 'not-found',
               how: 'claude_desktop_config.json',
             },
-            { agent: 'cursor', name: 'Cursor', state: 'found', how: "Cursor's install link" },
-            { agent: 'vs-code', name: 'VS Code', state: 'not-found', how: 'code --add-mcp' },
-            { agent: 'codex', name: 'Codex', state: 'found', how: 'codex mcp add' },
-            { agent: 'chatgpt', name: 'ChatGPT', state: 'needs-remote', how: 'needs a public MCP endpoint' },
+            {
+              agent: 'cursor',
+              name: 'Cursor',
+              state: 'found',
+              how: "Cursor's install link",
+            },
+            {
+              agent: 'vs-code',
+              name: 'VS Code',
+              state: 'not-found',
+              how: 'code --add-mcp',
+            },
+            {
+              agent: 'codex',
+              name: 'Codex',
+              state: 'found',
+              how: 'codex mcp add',
+            },
+            {
+              agent: 'chatgpt',
+              name: 'ChatGPT',
+              state: 'needs-remote',
+              how: 'needs a public MCP endpoint',
+            },
           ]
         case 'mcp_server':
-          return { command: '/home/you/.local/bin/hermitbox', args: ['mcp'], env: [] }
+          return {
+            command: '/home/you/.local/bin/hermitbox',
+            args: ['mcp'],
+            env: [],
+          }
         case 'agent_connect':
           return { state: 'connected', restart: false }
         case 'host_doctor':

@@ -31,7 +31,9 @@ pub struct App {
 /// Windows `%LOCALAPPDATA%\dev.hermitbox.desktop` (apart from the install folder, so an uninstall
 /// never takes the Linux layer's disk with it by surprise).
 pub fn data_dir() -> PathBuf {
-    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("dev.hermitbox.desktop")
+    dirs::data_local_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("dev.hermitbox.desktop")
 }
 
 /// Makes `path` and any missing parents. New parents are 0755 and `path` itself `leaf` on Unix,
@@ -44,7 +46,10 @@ pub fn make_dirs(path: &std::path::Path, leaf: u32) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-        std::fs::DirBuilder::new().recursive(true).mode(0o755).create(path)?;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o755)
+            .create(path)?;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(leaf))
     }
     #[cfg(not(unix))]
@@ -63,12 +68,19 @@ impl App {
             supervisor: Mutex::new(None),
             starting: tokio::sync::Mutex::new(()),
             streams: api::Streams::default(),
-            http: reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().expect("HTTP client"),
+            http: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .expect("HTTP client"),
         }
     }
 
     fn connection(&self) -> Result<Connection, String> {
-        self.connection.read().unwrap().clone().ok_or_else(|| "hermitbox is not running yet".into())
+        self.connection
+            .read()
+            .unwrap()
+            .clone()
+            .ok_or_else(|| "hermitbox is not running yet".into())
     }
 }
 
@@ -118,8 +130,9 @@ async fn host_start(app: State<'_, App>, on_progress: Channel<Progress>) -> Resu
     let report = |p: Progress| {
         let _ = on_progress.send(p);
     };
-    let running =
-        host::ensure(&app.layer, app.data.join("hermitbox-up.log"), &report).await.map_err(|e| e.to_string())?;
+    let running = host::ensure(&app.layer, app.data.join("hermitbox-up.log"), &report)
+        .await
+        .map_err(|e| e.to_string())?;
     let url = running.connection.url.clone();
     *app.connection.write().unwrap() = Some(running.connection);
     if let Some(child) = running.supervisor {
@@ -140,7 +153,15 @@ async fn api_fetch(
     on_event: Channel<api::ApiEvent>,
 ) -> Result<(), String> {
     let c = app.connection()?;
-    api::send(app.http.clone(), c.url, c.key, request, on_event, &app.streams).await;
+    api::send(
+        app.http.clone(),
+        c.url,
+        c.key,
+        request,
+        on_event,
+        &app.streams,
+    )
+    .await;
     Ok(())
 }
 
@@ -156,15 +177,26 @@ fn mcp_server(app: State<'_, App>) -> McpServer {
 
 #[tauri::command]
 async fn agents_list() -> Vec<agents::Row> {
-    tokio::task::spawn_blocking(agents::list).await.unwrap_or_default()
+    tokio::task::spawn_blocking(agents::list)
+        .await
+        .unwrap_or_default()
 }
 
 #[tauri::command]
-async fn agent_connect(handle: tauri::AppHandle, app: State<'_, App>, id: String) -> Result<agents::Outcome, String> {
+async fn agent_connect(
+    handle: tauri::AppHandle,
+    app: State<'_, App>,
+    id: String,
+) -> Result<agents::Outcome, String> {
     let agent = agents::Agent::parse(&id).ok_or("unknown agent")?;
-    let outcome = agents::connect(agent, &app.layer.mcp_server()).await.map_err(|e| e.to_string())?;
+    let outcome = agents::connect(agent, &app.layer.mcp_server())
+        .await
+        .map_err(|e| e.to_string())?;
     if let Some(link) = &outcome.open {
-        handle.opener().open_url(link, None::<&str>).map_err(|e| e.to_string())?;
+        handle
+            .opener()
+            .open_url(link, None::<&str>)
+            .map_err(|e| e.to_string())?;
     }
     Ok(outcome)
 }
@@ -177,7 +209,12 @@ async fn agent_disconnect(id: String) -> Result<agents::State, String> {
 
 /// Opens a sandbox's preview in a window of its own. Only this machine's hermitbox's URLs open.
 #[tauri::command]
-async fn open_preview(handle: tauri::AppHandle, app: State<'_, App>, url: String, title: String) -> Result<(), String> {
+async fn open_preview(
+    handle: tauri::AppHandle,
+    app: State<'_, App>,
+    url: String,
+    title: String,
+) -> Result<(), String> {
     let base = url::Url::parse(&app.connection()?.url).map_err(|e| e.to_string())?;
     let target = url::Url::parse(&url).map_err(|e| e.to_string())?;
     if target.origin() != base.origin() {

@@ -35,11 +35,16 @@ const server = createServer(async (req, res) => {
   }
   const path = join(
     dist,
-    decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/$/, '/index.html'),
+    decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(
+      /^\/$/,
+      '/index.html',
+    ),
   )
   try {
     res
-      .writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' })
+      .writeHead(200, {
+        'content-type': types[extname(path)] ?? 'application/octet-stream',
+      })
       .end(readFileSync(path))
   } catch {
     res.writeHead(404).end()
@@ -82,9 +87,15 @@ await page.addInitScript(`(() => {
   }
 })()`)
 const say = (m) => console.log(`[real] ${m}`)
-page.on('console', (m) => m.type() === 'error' && console.log('[console]', m.text()))
+page.on(
+  'console',
+  (m) => m.type() === 'error' && console.log('[console]', m.text()),
+)
 console.log('[real] launching page')
-await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+await page.goto(`http://127.0.0.1:${port}/`, {
+  waitUntil: 'domcontentloaded',
+  timeout: 30000,
+})
 say('loaded')
 await page.getByRole('button', { name: 'New' }).first().click()
 await page.locator('input.hb-input--mono').first().fill('desktop-window-test')
@@ -94,15 +105,23 @@ await page.getByText('desktop-window-test').first().waitFor({ timeout: 60000 })
 say('listed')
 await page.locator('.xterm').waitFor({ timeout: 60000 })
 say('terminal drawn')
-await page.waitForFunction(() => document.querySelector('.hb-term__end')?.textContent === 'pty', null, {
-  timeout: 60000,
-})
+await page.waitForFunction(
+  () => document.querySelector('.hb-term__end')?.textContent === 'pty',
+  null,
+  {
+    timeout: 60000,
+  },
+)
 say('pty open')
 await page.locator('.xterm').click()
 await page.keyboard.type('echo window-$((6*7))\n')
-await page.waitForFunction(() => document.querySelector('.xterm')?.textContent.includes('window-42'), null, {
-  timeout: 30000,
-})
+await page.waitForFunction(
+  () => document.querySelector('.xterm')?.textContent.includes('window-42'),
+  null,
+  {
+    timeout: 30000,
+  },
+)
 await page.waitForTimeout(500)
 await page.screenshot({ path: `${out}/real-terminal.png` })
 say('answer seen')
@@ -111,9 +130,13 @@ await page.waitForTimeout(12000)
 await page.screenshot({ path: `${out}/real-live.png` })
 await page.getByRole('button', { name: 'Delete' }).first().click()
 await page.locator('.hb-dialog .hb-btn--danger').click()
-await page.waitForFunction(() => !document.body.textContent.includes('desktop-window-test'), null, {
-  timeout: 60000,
-})
+await page.waitForFunction(
+  () => !document.body.textContent.includes('desktop-window-test'),
+  null,
+  {
+    timeout: 60000,
+  },
+)
 await browser.close()
 server.close()
 if (errors.length) {

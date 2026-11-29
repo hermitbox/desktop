@@ -16,7 +16,9 @@ const walk = (dir) =>
   )
 let bad = 0
 for (const [dir, files] of sets) {
-  const present = new Set(walk(dir).map((p) => relative(dir, p).split('\\').join('/')))
+  const present = new Set(
+    walk(dir).map((p) => relative(dir, p).split('\\').join('/')),
+  )
   for (const [name, want] of Object.entries(files)) {
     present.delete(name)
     let got = 'missing'
