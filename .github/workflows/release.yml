@@ -1,7 +1,9 @@
 name: Release
 
-# Makes the GitHub release for a version that is already on dl.hbx.sh, for a version published
-# before Build on main made releases itself. Build on main makes the release of each new version.
+# Makes the GitHub release for a version that is already on dl.hbx.sh, again, when Build on main
+# could not (Build makes the release of each new version). GitHub asks for workflows: write, which
+# this token never has, to release a commit whose workflows differ from main's: such a release is
+# made with scripts/github-release.sh by an identity with workflow rights.
 on:
   workflow_dispatch:
     inputs:
