@@ -46,6 +46,45 @@
   for (const [name, href] of AGENTS)
     targets.append(el('a', { class: 'hb-agent__target', href }, plug(), el('small', {}, 'add to'), name))
   const mb = (n) => `${(n / 1048576).toFixed(0)} MB`
+  // The visitor's machine, as the download ids name it. Client hints answer where the browser has
+  // them (platform and architecture); otherwise navigator.platform and the user agent. A Mac's
+  // browser without client hints reports Intel on Apple silicon too, so its architecture stays
+  // unknown and both Mac builds are offered. No answer, or no build for it, keeps the usual order.
+  async function detectMachine() {
+    const ua = navigator.userAgent || ''
+    if (/Android|iPhone|iPad|iPod|CrOS/.test(ua)) return { prefixes: [] }
+    let os = null
+    let arch = null
+    try {
+      const hints = await navigator.userAgentData?.getHighEntropyValues([
+        'platform',
+        'architecture',
+        'bitness',
+      ])
+      if (hints) {
+        os = { macOS: 'macos', Windows: 'windows', Linux: 'linux' }[hints.platform] ?? null
+        if (hints.architecture === 'arm') arch = 'aarch64'
+        if (hints.architecture === 'x86') arch = 'x86_64'
+      }
+    } catch {
+      // No client hints: fall through to the older answers.
+    }
+    const platform = navigator.platform || ''
+    if (!os) {
+      if (/^Mac/.test(platform) || /Macintosh/.test(ua)) os = 'macos'
+      else if (/^Win/.test(platform) || /Windows/.test(ua)) os = 'windows'
+      else if (/Linux/.test(platform) || /Linux|X11/.test(ua)) os = 'linux'
+    }
+    if (!arch && os !== 'macos') {
+      if (/aarch64|arm64|armv8/i.test(`${platform} ${ua}`)) arch = 'aarch64'
+      else if (/x86_64|x64|amd64|Win64|WOW64|Win32/i.test(`${platform} ${ua}`)) arch = 'x86_64'
+    }
+    if (os === 'macos') return { prefixes: arch ? [`macos-${arch}`] : ['macos-aarch64', 'macos-x86_64'] }
+    // Windows on Arm runs the x86_64 installer under emulation.
+    if (os === 'windows') return { prefixes: ['windows-x86_64'] }
+    if (os === 'linux' && arch) return { prefixes: [`linux-${arch}`] }
+    return { prefixes: [] }
+  }
   try {
     const list = await (await fetch('/desktop/downloads.json', { cache: 'no-cache' })).json()
     if (!list.files?.length) throw new Error('no files')
@@ -80,10 +119,16 @@
         )
     }
     const cards = document.getElementById('cards')
-    for (const [prefix, title, note, kinds] of PLATFORMS) {
-      const files = list.files.filter(
-        (f) => f.id.startsWith(`${prefix}-`) && f.url.startsWith('https://dl.hbx.sh/'),
-      )
+    // When the visitor's machine is known, its card holds the page's one main button.
+    const card = ([prefix, title, note, kinds], mine, quiet) => {
+      // In the card's own order (its first kind is its main download), whatever the list's order.
+      const order = Object.keys(kinds)
+      const files = list.files
+        .filter((f) => f.id.startsWith(`${prefix}-`) && f.url.startsWith('https://dl.hbx.sh/'))
+        .sort(
+          (a, b) =>
+            order.indexOf(a.id.slice(prefix.length + 1)) - order.indexOf(b.id.slice(prefix.length + 1)),
+        )
       const body = el('div', { class: 'hb-card__body' }, el('p', { class: 'muted', style: 'margin:0' }, note))
       for (const f of files) {
         body.append(
@@ -92,7 +137,10 @@
             { class: 'file' },
             el(
               'a',
-              { class: `hb-btn ${f === files[0] ? 'hb-btn--primary' : 'hb-btn--secondary'}`, href: f.url },
+              {
+                class: `hb-btn ${f === files[0] && !quiet ? 'hb-btn--primary' : 'hb-btn--secondary'}`,
+                href: f.url,
+              },
               `Download ${kinds[f.id.slice(prefix.length + 1)] ?? ''} · ${mb(f.bytes)}`,
             ),
             el('span', { class: 'sum' }, `sha512 ${f.sha512}`),
@@ -111,20 +159,32 @@
         )
       }
       if (!files.length) body.append(el('p', { class: 'muted' }, 'No build for this machine yet.'))
-      cards.append(
+      return el(
+        'div',
+        { class: mine ? 'hb-card mine' : 'hb-card' },
         el(
           'div',
-          { class: 'hb-card' },
-          el(
-            'div',
-            { class: 'hb-card__bar' },
-            el('span', {}, title),
-            el('b', {}, files.length ? 'ready' : 'none'),
-          ),
-          body,
+          { class: 'hb-card__bar' },
+          el('span', {}, title),
+          mine
+            ? el('span', { class: 'hb-badge hb-badge--info' }, 'your machine')
+            : el('b', {}, files.length ? 'ready' : 'none'),
         ),
+        body,
       )
     }
+    const machine = await detectMachine()
+    const mine = PLATFORMS.filter(([prefix]) => machine.prefixes.includes(prefix))
+    if (mine.length > 1)
+      cards.append(
+        el(
+          'p',
+          { class: 'muted pick' },
+          'Your browser does not say which Mac this is. Open Apple menu › About This Mac: a Chip line (Apple M1 or later) means Apple silicon; a Processor line (Intel) means Intel.',
+        ),
+      )
+    for (const p of mine) cards.append(card(p, true, false))
+    for (const p of PLATFORMS) if (!mine.includes(p)) cards.append(card(p, false, mine.length > 0))
   } catch {
     // The page's own HTML already says no build is published yet, with the Linux install line.
   }

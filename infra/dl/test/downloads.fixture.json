@@ -1,0 +1,72 @@
+{
+  "version": "0.1.1",
+  "commit": "91216a2ae93548f8569c8a31a404057752f7ec19",
+  "publishedAt": "2026-11-29T02:06:45Z",
+  "files": [
+    {
+      "id": "linux-x86_64-rpm",
+      "url": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-x86_64.rpm",
+      "bytes": 4903860,
+      "sha512": "ad28a2cfdb0c953ffb520040dc4a0d61aa85a47233ce29aa9931e12d4a3ec49ddd662e214a6a5f99f154939514a6c89e28cf0d2c6f479707a8f58bf8fc8f8d29",
+      "statement": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-x86_64.rpm.statement",
+      "signature": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-x86_64.rpm.statement.sig"
+    },
+    {
+      "id": "macos-aarch64-dmg",
+      "url": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-aarch64.dmg",
+      "bytes": 3889080,
+      "sha512": "8bd8439c297201683ba207003fc88191e59699812f8d2b800fe31ab2096b194f34f4c0e67da5af0586ac629053f399c155dc75f21739652c45ee1c65fb58efb8",
+      "statement": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-aarch64.dmg.statement",
+      "signature": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-aarch64.dmg.statement.sig"
+    },
+    {
+      "id": "linux-x86_64-appimage",
+      "url": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-x86_64.AppImage",
+      "bytes": 83454456,
+      "sha512": "f7bb3b1c2dd456cdd66b5b0ffa11bdc973c44a3e48aa790de2def3bce56ef2aad2f6ec7f8ce1ad064ff36621c87ec073113f17106e2fc7a8e8b57ee575ffa7ab",
+      "statement": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-x86_64.AppImage.statement",
+      "signature": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-x86_64.AppImage.statement.sig"
+    },
+    {
+      "id": "linux-x86_64-deb",
+      "url": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-amd64.deb",
+      "bytes": 4898182,
+      "sha512": "f3a184c0ca4a41c28f2faf82f134e4a1bc20acb9123bde327325bc4158c533f840c58be78d6bc4d842d023e6a64c6e040c808dbbe50ee9a6538b09608b6f5a81",
+      "statement": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-amd64.deb.statement",
+      "signature": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-amd64.deb.statement.sig"
+    },
+    {
+      "id": "windows-x86_64-exe",
+      "url": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-x86_64-setup.exe",
+      "bytes": 3480592,
+      "sha512": "7c82fd3c0a23248bbd45179d298626d15db4e78944aed34c2815b13e1fb97b4314a30df542c46b1ba294dc2d6af241293690ebf0de6661fb880ad08b605fe58d",
+      "statement": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-x86_64-setup.exe.statement",
+      "signature": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-x86_64-setup.exe.statement.sig"
+    },
+    {
+      "id": "macos-x86_64-dmg",
+      "url": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-x86_64.dmg",
+      "bytes": 4218717,
+      "sha512": "cb8c1a4b69279de7b413fa6883b59d1e3f06f78f8c803e02dd0da59765e52d9a4b3e5a237137b8c01f0800083c6a7dac018113d40b5ac7587dd1f921f61da319",
+      "statement": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-x86_64.dmg.statement",
+      "signature": "https://dl.hbx.sh/desktop/0.1.1/Hermitbox-0.1.1-x86_64.dmg.statement.sig"
+    }
+  ],
+  "selfTests": {
+    "linux-x64": {
+      "ok": true,
+      "launchToShellMs": 42896,
+      "totalMs": 48754
+    },
+    "macos-x64": {
+      "ok": true,
+      "launchToShellMs": 353508,
+      "totalMs": 372477
+    },
+    "windows-x64": {
+      "ok": true,
+      "launchToShellMs": 101438,
+      "totalMs": 109090
+    }
+  }
+}

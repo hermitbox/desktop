@@ -114,3 +114,10 @@ section > .h2 {
 .hb-agent__cmd .p {
   user-select: none;
 }
+.cards .mine {
+  border-color: var(--border-strong);
+}
+.cards .pick {
+  grid-column: 1 / -1;
+  margin: 0;
+}
