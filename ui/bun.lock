@@ -8,7 +8,7 @@
         "@tauri-apps/api": "2.13.0",
         "@xterm/addon-fit": "0.11.0",
         "@xterm/xterm": "6.0.0",
-        "hermitbox": "https://github.com/hermitbox/hermitbox/releases/download/v0.2.0/hermitbox-0.2.0.tgz",
+        "hermitbox": "https://github.com/hermitbox/hermitbox/releases/download/v0.2.1/hermitbox-0.2.1.tgz",
         "uplot": "1.6.32",
       },
       "devDependencies": {
@@ -216,7 +216,7 @@
 
     "fsevents": ["fsevents@2.3.3", "", { "os": "darwin", "hasInstallScript": true }, "sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw=="],
 
-    "hermitbox": ["hermitbox@https://github.com/hermitbox/hermitbox/releases/download/v0.2.0/hermitbox-0.2.0.tgz", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "@opentelemetry/sdk-trace": "2.12.0", "http-status-codes": "2.3.0", "tar-stream": "3.2.2" }, "peerDependencies": { "@anthropic-ai/claude-agent-sdk": "^0.3.332", "@anthropic-ai/sdk": "^1.14.0", "@langchain/core": "^1.5.1", "@llamaindex/core": "^0.6.22", "@mastra/core": "^1.86.0", "@openai/agents": "^0.22.0", "ai": "^7.0.181", "zod": "^4.4.3", "zod-to-json-schema": "^3.25.1" }, "optionalPeers": ["@anthropic-ai/claude-agent-sdk", "@anthropic-ai/sdk", "@langchain/core", "@llamaindex/core", "@mastra/core", "@openai/agents", "ai", "zod", "zod-to-json-schema"] }, "sha512-xVQEYa0AoVhwKLEPNsSwNKKp/H0Nn54UfwwIhvJ+//csrHpp/vMAtLOrLYsmqR3nJJuiZwuNsfXMqAGxnvuyiA=="],
+    "hermitbox": ["hermitbox@https://github.com/hermitbox/hermitbox/releases/download/v0.2.1/hermitbox-0.2.1.tgz", { "dependencies": { "@opentelemetry/api": "1.9.0", "@opentelemetry/core": "2.12.0", "@opentelemetry/sdk-trace": "2.12.0", "http-status-codes": "2.3.0", "tar-stream": "3.2.2" }, "peerDependencies": { "@anthropic-ai/claude-agent-sdk": "^0.3.332", "@anthropic-ai/sdk": "^1.14.0", "@langchain/core": "^1.5.1", "@llamaindex/core": "^0.6.22", "@mastra/core": "^1.86.0", "@openai/agents": "^0.22.0", "ai": "^7.0.181", "zod": "^4.4.3", "zod-to-json-schema": "^3.25.1" }, "optionalPeers": ["@anthropic-ai/claude-agent-sdk", "@anthropic-ai/sdk", "@langchain/core", "@llamaindex/core", "@mastra/core", "@openai/agents", "ai", "zod", "zod-to-json-schema"] }, "sha512-prdAQlsd5WbTxpudikJpV/LYDAoinw4Q9N+0F/1u5IrkD1kIVOHlc7v5wi90N1fApeFmcOOQvdl142dt5i9dBg=="],
 
     "html-encoding-sniffer": ["html-encoding-sniffer@4.0.0", "", { "dependencies": { "whatwg-encoding": "^3.1.1" } }, "sha512-Y22oTqIU4uuPgEemfz7NDJz6OeKf12Lsu+QC+s3BVpda64lTiMYCyGwg5ki4vFxkMwQdeZDl2adZoqUgdFuTgQ=="],
 

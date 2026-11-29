@@ -248,6 +248,9 @@ pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<R
     )
     .await?;
     let mut installed_now = false;
+    // An older hermitbox here is upgraded, not merely reinstalled: `hermitbox up` keeps the bundle
+    // it already has, and only `hermitbox upgrade` stages the new one, stops the old and starts it.
+    let upgrading = !installed.trim().is_empty() && !installed.contains(version.as_str());
     if !installed.contains(version.as_str()) {
         report(Progress::new(
             "install",
@@ -256,7 +259,8 @@ pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<R
         run(layer, "installing hermitbox", &install_script()?).await?;
         installed_now = true;
     }
-    if let Some(connection) = saved_credentials(layer).await
+    if !upgrading
+        && let Some(connection) = saved_credentials(layer).await
         && healthy(&connection).await
     {
         report(Progress::new("ready", "hermitbox is running"));
@@ -266,10 +270,18 @@ pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<R
             installed_now,
         });
     }
-    report(Progress::new("start", "Starting hermitbox"));
+    let verb = if upgrading { "upgrade" } else { "up" };
+    report(Progress::new(
+        "start",
+        if upgrading {
+            format!("Upgrading hermitbox to {version}")
+        } else {
+            "Starting hermitbox".into()
+        },
+    ));
     let out = std::fs::File::create(&log).map_err(io("creating the log"))?;
     let err = out.try_clone().map_err(io("creating the log"))?;
-    let mut command = layer.shell(&format!("exec {HERMITBOX} up </dev/null"));
+    let mut command = layer.shell(&format!("exec {HERMITBOX} {verb} </dev/null"));
     command
         .stdout(out)
         .stderr(err)
@@ -278,6 +290,9 @@ pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<R
     let mut child = command.spawn().map_err(io("starting hermitbox up"))?;
     let started = Instant::now();
     let mut exited = None;
+    // While upgrading, the old hermitbox answers until the upgrade stops it: the new one counts as
+    // ready only once the old was seen gone, or the upgrade itself has finished.
+    let mut old_gone = !upgrading;
     while started.elapsed() < Duration::from_secs(600) {
         if exited.is_none()
             && let Some(status) = child.try_wait().map_err(io("watching hermitbox up"))?
@@ -294,15 +309,22 @@ pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<R
                     .collect::<Vec<_>>()
                     .join("\n");
                 return Err(HostError::Command {
-                    what: "hermitbox up".into(),
+                    what: format!("hermitbox {verb}"),
                     status: status.to_string(),
                     output: tail,
                 });
             }
             exited = Some(status);
         }
-        if let Some(connection) = saved_credentials(layer).await
-            && healthy(&connection).await
+        let answering = match saved_credentials(layer).await {
+            Some(connection) if healthy(&connection).await => Some(connection),
+            _ => None,
+        };
+        if answering.is_none() {
+            old_gone = true;
+        }
+        if let Some(connection) = answering
+            && (old_gone || exited.is_some())
         {
             report(Progress::new("ready", "hermitbox is running"));
             let supervisor = if exited.is_some() { None } else { Some(child) };
@@ -314,9 +336,9 @@ pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<R
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    Err(HostError::Unavailable(
-        "hermitbox did not answer within 10 minutes of hermitbox up".into(),
-    ))
+    Err(HostError::Unavailable(format!(
+        "hermitbox did not answer within 10 minutes of hermitbox {verb}"
+    )))
 }
 
 /// Asks hermitbox what this machine can do (`hermitbox doctor --json`).
