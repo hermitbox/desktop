@@ -27,6 +27,16 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
+      - name: Probe the releases endpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -sS -D - -o body.json -X POST -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" -H "User-Agent: hermitbox-desktop-release" \
+            -d '{}' "https://api.github.com/repos/$GITHUB_REPOSITORY/releases" | grep -iE '^(HTTP|x-accepted|x-oauth|x-github-request)'
+          cat body.json
+          curl -sS -o /dev/null -w 'GET releases: %{http_code}\n' -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases"
       - name: Release the version from dl.hbx.sh
         env:
           GH_TOKEN: ${{ github.token }}
