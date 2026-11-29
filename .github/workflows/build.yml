@@ -139,6 +139,8 @@ jobs:
         shell: bash
         working-directory: src-tauri
         run: |
+          # The cache restores target/, older versions' packages included; only this build's go out.
+          rm -rf target/release/bundle
           extra=()
           [ -f tauri.sign.json ] && extra=(--config tauri.sign.json)
           ../ui/node_modules/.bin/tauri build --bundles ${{ matrix.bundles }} "${extra[@]}"

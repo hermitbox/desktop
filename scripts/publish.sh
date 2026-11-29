@@ -52,9 +52,14 @@ root=$(pwd)
 cd "$dir"
 files='[]'
 : > SHA512SUMS
+seen=' '
 for f in *; do
   set -- $(target "$f")
   [ $# -eq 2 ] || continue
+  # Only this version's packages (Tauri puts the version in every name), and never two for one target.
+  case $f in *"$version"*) ;; *) echo "skipping $f: not version $version"; continue ;; esac
+  case $seen in *" $1 "*) echo "two packages for $1; refusing to publish" >&2; exit 1 ;; esac
+  seen="$seen$1 "
   sum=$(sha512sum "$f" | cut -d' ' -f1)
   printf '%s  %s\n' "$sum" "$2" >> SHA512SUMS
   put "$f" "$2"
