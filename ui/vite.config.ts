@@ -8,8 +8,19 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [svelte()],
   clearScreen: false,
-  resolve: { alias: { hermitbox: fileURLToPath(new URL('node_modules/hermitbox/src/index.ts', import.meta.url)) } },
+  resolve: {
+    alias: {
+      hermitbox: fileURLToPath(
+        new URL('node_modules/hermitbox/src/index.ts', import.meta.url),
+      ),
+    },
+  },
   server: { port: 5173, strictPort: true },
-  build: { target: 'es2022', outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 2000 },
+  build: {
+    target: 'es2022',
+    outDir: 'dist',
+    emptyOutDir: true,
+    chunkSizeWarningLimit: 2000,
+  },
   test: { environment: 'jsdom', include: ['src/**/*.test.ts'] },
 })

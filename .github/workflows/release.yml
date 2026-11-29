@@ -1,0 +1,35 @@
+name: Release
+
+# Makes the GitHub release for a version that is already on dl.hbx.sh, for a version published
+# before Build on main made releases itself. Build on main makes the release of each new version.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version on dl.hbx.sh, such as 0.1.0
+        required: true
+      commit:
+        description: The commit that version was built from
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: GitHub release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Release the version from dl.hbx.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ inputs.commit }}
+        run: sh scripts/github-release.sh "$VERSION" "$COMMIT"

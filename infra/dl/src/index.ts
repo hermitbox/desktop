@@ -46,13 +46,17 @@ const TYPES: Record<string, string> = {
   statement: 'text/plain; charset=utf-8',
   sig: 'application/octet-stream',
 }
-const type = (name: string) => TYPES[name.split('.').pop() ?? ''] ?? 'application/octet-stream'
+const type = (name: string) =>
+  TYPES[name.split('.').pop() ?? ''] ?? 'application/octet-stream'
 
 async function writer(request: Request) {
   const token = request.headers.get('authorization')?.replace(/^Bearer /, '')
   if (!token) return false
   try {
-    const { payload } = await jwtVerify(token, JWKS, { issuer: ISSUER, audience: AUDIENCE })
+    const { payload } = await jwtVerify(token, JWKS, {
+      issuer: ISSUER,
+      audience: AUDIENCE,
+    })
     return mayWrite(payload)
   } catch {
     return false
@@ -67,37 +71,70 @@ export default {
     if (path !== LATEST && !build) return env.ASSETS.fetch(request)
     if (request.method === 'GET' || request.method === 'HEAD') {
       const key = path.slice(1)
-      const object: R2Object | R2ObjectBody | null = request.method === 'HEAD' ? await env.FILES.head(key) : await env.FILES.get(key)
+      const object: R2Object | R2ObjectBody | null =
+        request.method === 'HEAD'
+          ? await env.FILES.head(key)
+          : await env.FILES.get(key)
       if (!object) return new Response('Not found\n', { status: 404 })
       const headers = new Headers({
         'content-type': type(key),
         etag: object.httpEtag,
-        'cache-control': path === LATEST ? 'public, max-age=60' : 'public, max-age=31536000, immutable',
+        'cache-control':
+          path === LATEST
+            ? 'public, max-age=60'
+            : 'public, max-age=31536000, immutable',
       })
-      if (build) headers.set('content-disposition', `attachment; filename="${build[2]}"`)
-      if (object.size !== undefined) headers.set('content-length', String(object.size))
-      return new Response('body' in object ? (object as R2ObjectBody).body : null, { headers })
+      if (build)
+        headers.set('content-disposition', `attachment; filename="${build[2]}"`)
+      if (object.size !== undefined)
+        headers.set('content-length', String(object.size))
+      return new Response(
+        'body' in object ? (object as R2ObjectBody).body : null,
+        { headers },
+      )
     }
-    if (request.method !== 'PUT') return new Response('Method not allowed\n', { status: 405, headers: { allow: 'GET, HEAD, PUT' } })
-    if (!(await writer(request))) return new Response('Only hermitbox/desktop main builds publish here\n', { status: 403 })
+    if (request.method !== 'PUT')
+      return new Response('Method not allowed\n', {
+        status: 405,
+        headers: { allow: 'GET, HEAD, PUT' },
+      })
+    if (!(await writer(request)))
+      return new Response('Only hermitbox/desktop main builds publish here\n', {
+        status: 403,
+      })
     const key = path.slice(1)
-    if (build && (await env.FILES.head(key))) return new Response('Already published; a version never changes\n', { status: 409 })
+    if (build && (await env.FILES.head(key)))
+      return new Response('Already published; a version never changes\n', {
+        status: 409,
+      })
     // Large files go in parts (a request body has a size limit): ?uploads starts, ?upload=&part=
     // sends one part, ?upload=&complete with the parts' list finishes.
     const upload = url.searchParams.get('upload')
     if (url.searchParams.has('uploads')) {
-      const started = await env.FILES.createMultipartUpload(key, { httpMetadata: { contentType: type(key) } })
+      const started = await env.FILES.createMultipartUpload(key, {
+        httpMetadata: { contentType: type(key) },
+      })
       return Response.json({ upload: started.uploadId })
     }
     if (upload && url.searchParams.has('part')) {
-      const part = await env.FILES.resumeMultipartUpload(key, upload).uploadPart(Number(url.searchParams.get('part')), request.body ?? new Uint8Array())
+      const part = await env.FILES.resumeMultipartUpload(
+        key,
+        upload,
+      ).uploadPart(
+        Number(url.searchParams.get('part')),
+        request.body ?? new Uint8Array(),
+      )
       return Response.json(part)
     }
     if (upload && url.searchParams.has('complete')) {
-      await env.FILES.resumeMultipartUpload(key, upload).complete((await request.json()) as R2UploadedPart[])
+      await env.FILES.resumeMultipartUpload(key, upload).complete(
+        (await request.json()) as R2UploadedPart[],
+      )
       return new Response(null, { status: 201 })
     }
-    await env.FILES.put(key, request.body, { httpMetadata: { contentType: type(key) } })
+    await env.FILES.put(key, request.body, {
+      httpMetadata: { contentType: type(key) },
+    })
     return new Response(null, { status: 201 })
   },
 }
