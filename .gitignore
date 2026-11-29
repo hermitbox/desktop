@@ -5,3 +5,4 @@ src-tauri/gen/
 shots/
 infra/dl/public/
 infra/dl/node_modules/
+ui/.svelte-check/
