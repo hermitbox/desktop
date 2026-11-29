@@ -245,7 +245,7 @@ jobs:
     # publish with their SHA-512 alone.
     environment: release
     permissions:
-      contents: read
+      contents: write
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -271,3 +271,9 @@ jobs:
         run: sh scripts/publish.sh dist
       - name: Download what was published and check it
         run: bun scripts/check-download.ts https://dl.hbx.sh/desktop/downloads.json
+      - name: The GitHub release of this version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -1)
+          sh scripts/github-release.sh "$version"
