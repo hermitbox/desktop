@@ -15,6 +15,7 @@
       "**/*.json",
       "!**/node_modules",
       "!ui/dist",
+      "!ui/.svelte-check",
       "!ui/public/brand",
       "!infra/dl/public",
       "!src-tauri",

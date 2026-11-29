@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
       - name: The design system is vendored unchanged
         run: node scripts/check-brand.mjs
       - name: Formatting and lints (Biome, as hermitbox)
@@ -102,7 +102,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
       - name: Linux build packages
         if: runner.os == 'Linux'
         run: |
@@ -258,7 +258,7 @@ jobs:
           merge-multiple: true
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
       - name: The signing key is the one committed in keys/desktop-release.pem
         env:
           DESKTOP_SIGNING_KEY: ${{ secrets.HERMITBOXD_RELEASE_KEY }}
