@@ -38,7 +38,9 @@ export const proxyFetch: typeof fetch = async (input, init = {}) => {
   const url = request ? request.url : String(input)
   const method = (init.method ?? request?.method ?? 'GET').toUpperCase()
   const headers = [...new Headers(init.headers ?? request?.headers).entries()]
-  const body = await bodyBytes(init.body ?? (request && method !== 'GET' ? await request.arrayBuffer() : undefined))
+  const body = await bodyBytes(
+    init.body ?? (request && method !== 'GET' ? await request.arrayBuffer() : undefined),
+  )
   const id = next++
   const channel = new Channel<ApiEvent>()
   let controller!: ReadableStreamDefaultController<Uint8Array>
@@ -73,7 +75,13 @@ export const proxyFetch: typeof fetch = async (input, init = {}) => {
 }
 
 export type Progress = { step: string; detail: string; done?: number | null; total?: number | null }
-export type HostInfo = { os: string; arch: string; layer: 'native' | 'lima' | 'wsl'; hermitbox: string; app: string }
+export type HostInfo = {
+  os: string
+  arch: string
+  layer: 'native' | 'lima' | 'wsl'
+  hermitbox: string
+  app: string
+}
 export type AgentRow = {
   agent: string
   name: string
@@ -89,9 +97,11 @@ export async function hostStart(onProgress: (p: Progress) => void) {
 }
 export const hostDoctor = () => invoke<Record<string, unknown>>('host_doctor')
 export const agentsList = () => invoke<AgentRow[]>('agents_list')
-export const agentConnect = (id: string) => invoke<{ state: AgentRow['state']; open?: string; restart: boolean }>('agent_connect', { id })
+export const agentConnect = (id: string) =>
+  invoke<{ state: AgentRow['state']; open?: string; restart: boolean }>('agent_connect', { id })
 export const agentDisconnect = (id: string) => invoke<AgentRow['state']>('agent_disconnect', { id })
-export const mcpServer = () => invoke<{ command: string; args: string[]; env: [string, string][] }>('mcp_server')
+export const mcpServer = () =>
+  invoke<{ command: string; args: string[]; env: [string, string][] }>('mcp_server')
 export const openPreview = (url: string, title: string) => invoke<void>('open_preview', { url, title })
 
 /** The SDK, talking to this machine's hermitbox through Rust. */

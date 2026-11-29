@@ -16,7 +16,12 @@ const SIGNATURE_BYTES = 3309 // FIPS 204, Table 2: an ML-DSA-65 signature's size
 
 /** The seed-only PKCS#8 of an ML-DSA-65 key (RFC 9881): the form Bun loads. */
 function seedOnly(seed: Buffer) {
-  return Buffer.concat([Buffer.from('3034020100300b', 'hex'), ML_DSA_65, Buffer.from('04228020', 'hex'), seed])
+  return Buffer.concat([
+    Buffer.from('3034020100300b', 'hex'),
+    ML_DSA_65,
+    Buffer.from('04228020', 'hex'),
+    seed,
+  ])
 }
 
 export function privateKey(pem: string): KeyObject {
@@ -41,7 +46,8 @@ const pub = createPublicKey(key)
 const pinned = process.env.DESKTOP_RELEASE_PEM ?? new URL('../keys/desktop-release.pem', import.meta.url)
 if (existsSync(pinned)) {
   const want = createPublicKey(readFileSync(pinned, 'utf8')).export({ type: 'spki', format: 'der' })
-  if (!want.equals(pub.export({ type: 'spki', format: 'der' }))) throw new Error("The key's public half is not keys/desktop-release.pem")
+  if (!want.equals(pub.export({ type: 'spki', format: 'der' })))
+    throw new Error("The key's public half is not keys/desktop-release.pem")
 }
 const [statementFile, signatureFile] = process.argv.slice(2)
 if (statementFile === 'public') {

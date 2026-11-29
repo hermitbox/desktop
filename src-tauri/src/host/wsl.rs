@@ -17,13 +17,10 @@ pub struct Wsl {
 
 /// `/etc/wsl.conf`: our user by default, no systemd (the app is hermitbox's supervisor while it
 /// runs, so the distribution's life follows the app's), and no Windows PATH inside.
-pub const WSL_CONF: &str =
-    "[boot]\nsystemd=false\n[user]\ndefault=hermitbox\n[interop]\nappendWindowsPath=false\n";
+pub const WSL_CONF: &str = "[boot]\nsystemd=false\n[user]\ndefault=hermitbox\n[interop]\nappendWindowsPath=false\n";
 
 pub fn wsl_exe() -> PathBuf {
-    let root = std::env::var_os("SystemRoot")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
     root.join("System32").join("wsl.exe")
 }
 
@@ -44,10 +41,7 @@ async fn wsl_output(what: &str, args: &[&str]) -> Result<String, HostError> {
         Err(HostError::Command {
             what: what.into(),
             status: output.status.to_string(),
-            output: format!(
-                "{text}{}",
-                String::from_utf8_lossy(&output.stderr).replace('\0', "")
-            ),
+            output: format!("{text}{}", String::from_utf8_lossy(&output.stderr).replace('\0', "")),
         })
     }
 }
@@ -79,9 +73,7 @@ impl Wsl {
     }
 
     async fn installed(&self) -> Result<bool, HostError> {
-        let list = wsl_output("listing WSL distributions", &["--list", "--quiet"])
-            .await
-            .unwrap_or_default();
+        let list = wsl_output("listing WSL distributions", &["--list", "--quiet"]).await.unwrap_or_default();
         Ok(list.lines().any(|l| l.trim() == DISTRIBUTION))
     }
 
@@ -92,62 +84,34 @@ impl Wsl {
         if self.installed().await? {
             return Ok(());
         }
-        let pin = PINS.wsl.here().ok_or_else(|| {
-            HostError::Unavailable("no WSL image is pinned for this processor".into())
-        })?;
+        let pin = PINS
+            .wsl
+            .here()
+            .ok_or_else(|| HostError::Unavailable("no WSL image is pinned for this processor".into()))?;
         let image = self.data.join("ubuntu.wsl");
         pins::fetch(pin, &image, |done, total| {
-            report(Progress {
-                done: Some(done),
-                total,
-                ..Progress::new("download", "Downloading Ubuntu for WSL")
-            })
+            report(Progress { done: Some(done), total, ..Progress::new("download", "Downloading Ubuntu for WSL") })
         })
         .await?;
-        report(Progress::new(
-            "wsl",
-            "Making the Hermitbox WSL distribution",
-        ));
+        report(Progress::new("wsl", "Making the Hermitbox WSL distribution"));
         let disk = self.data.join("wsl");
         std::fs::create_dir_all(&disk).map_err(io("making the distribution's directory"))?;
         let (disk, image) = (disk.display().to_string(), image.display().to_string());
-        wsl_output(
-            "importing the distribution",
-            &["--import", DISTRIBUTION, &disk, &image, "--version", "2"],
-        )
-        .await?;
+        wsl_output("importing the distribution", &["--import", DISTRIBUTION, &disk, &image, "--version", "2"]).await?;
         let setup = format!(
             "set -eu; id -u {USER} >/dev/null 2>&1 || useradd --create-home --shell /bin/bash {USER}; printf '{conf}' > /etc/wsl.conf",
             conf = WSL_CONF.replace('\n', "\\n"),
         );
-        wsl_output(
-            "setting up the distribution",
-            &["-d", DISTRIBUTION, "-u", "root", "-e", "sh", "-c", &setup],
-        )
-        .await?;
-        wsl_output(
-            "restarting the distribution",
-            &["--terminate", DISTRIBUTION],
-        )
-        .await?;
+        wsl_output("setting up the distribution", &["-d", DISTRIBUTION, "-u", "root", "-e", "sh", "-c", &setup])
+            .await?;
+        wsl_output("restarting the distribution", &["--terminate", DISTRIBUTION]).await?;
         let _ = std::fs::remove_file(&image);
         Ok(())
     }
 
     pub fn shell(&self, script: &str) -> Command {
         let mut command = wsl();
-        command.args([
-            "-d",
-            DISTRIBUTION,
-            "-u",
-            USER,
-            "--cd",
-            "~",
-            "-e",
-            "sh",
-            "-c",
-            script,
-        ]);
+        command.args(["-d", DISTRIBUTION, "-u", USER, "--cd", "~", "-e", "sh", "-c", script]);
         command
     }
 

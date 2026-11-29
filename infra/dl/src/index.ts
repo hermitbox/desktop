@@ -67,7 +67,8 @@ export default {
     if (path !== LATEST && !build) return env.ASSETS.fetch(request)
     if (request.method === 'GET' || request.method === 'HEAD') {
       const key = path.slice(1)
-      const object: R2Object | R2ObjectBody | null = request.method === 'HEAD' ? await env.FILES.head(key) : await env.FILES.get(key)
+      const object: R2Object | R2ObjectBody | null =
+        request.method === 'HEAD' ? await env.FILES.head(key) : await env.FILES.get(key)
       if (!object) return new Response('Not found\n', { status: 404 })
       const headers = new Headers({
         'content-type': type(key),
@@ -78,10 +79,13 @@ export default {
       if (object.size !== undefined) headers.set('content-length', String(object.size))
       return new Response('body' in object ? (object as R2ObjectBody).body : null, { headers })
     }
-    if (request.method !== 'PUT') return new Response('Method not allowed\n', { status: 405, headers: { allow: 'GET, HEAD, PUT' } })
-    if (!(await writer(request))) return new Response('Only hermitbox/desktop main builds publish here\n', { status: 403 })
+    if (request.method !== 'PUT')
+      return new Response('Method not allowed\n', { status: 405, headers: { allow: 'GET, HEAD, PUT' } })
+    if (!(await writer(request)))
+      return new Response('Only hermitbox/desktop main builds publish here\n', { status: 403 })
     const key = path.slice(1)
-    if (build && (await env.FILES.head(key))) return new Response('Already published; a version never changes\n', { status: 409 })
+    if (build && (await env.FILES.head(key)))
+      return new Response('Already published; a version never changes\n', { status: 409 })
     // Large files go in parts (a request body has a size limit): ?uploads starts, ?upload=&part=
     // sends one part, ?upload=&complete with the parts' list finishes.
     const upload = url.searchParams.get('upload')
@@ -90,7 +94,10 @@ export default {
       return Response.json({ upload: started.uploadId })
     }
     if (upload && url.searchParams.has('part')) {
-      const part = await env.FILES.resumeMultipartUpload(key, upload).uploadPart(Number(url.searchParams.get('part')), request.body ?? new Uint8Array())
+      const part = await env.FILES.resumeMultipartUpload(key, upload).uploadPart(
+        Number(url.searchParams.get('part')),
+        request.body ?? new Uint8Array(),
+      )
       return Response.json(part)
     }
     if (upload && url.searchParams.has('complete')) {

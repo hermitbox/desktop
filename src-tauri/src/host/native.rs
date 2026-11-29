@@ -12,9 +12,5 @@ pub fn shell(script: &str) -> Command {
 
 pub fn mcp_server() -> McpServer {
     let home = std::env::var("HOME").unwrap_or_default();
-    McpServer {
-        command: format!("{home}/.local/bin/hermitbox"),
-        args: vec!["mcp".into()],
-        env: vec![],
-    }
+    McpServer { command: format!("{home}/.local/bin/hermitbox"), args: vec!["mcp".into()], env: vec![] }
 }

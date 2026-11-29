@@ -27,17 +27,10 @@ pub struct ApiRequest {
 #[derive(Serialize, Clone, Debug)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ApiEvent {
-    Head {
-        status: u16,
-        headers: Vec<(String, String)>,
-    },
-    Chunk {
-        data: String,
-    },
+    Head { status: u16, headers: Vec<(String, String)> },
+    Chunk { data: String },
     End,
-    Error {
-        message: String,
-    },
+    Error { message: String },
 }
 
 #[derive(Default)]
@@ -101,28 +94,18 @@ pub async fn send(
     let id = request.id;
     let method = request.method.to_ascii_uppercase();
     if let Err(refusal) = authorize(&base, &request.url, &method, &mut request.headers, &key) {
-        let _ = channel.send(ApiEvent::Error {
-            message: format!("refused: {refusal:?}"),
-        });
+        let _ = channel.send(ApiEvent::Error { message: format!("refused: {refusal:?}") });
         return;
     }
-    let body = match request
-        .body
-        .as_deref()
-        .map(|b| STANDARD.decode(b))
-        .transpose()
-    {
+    let body = match request.body.as_deref().map(|b| STANDARD.decode(b)).transpose() {
         Ok(body) => body,
         Err(e) => {
-            let _ = channel.send(ApiEvent::Error {
-                message: format!("body: {e}"),
-            });
+            let _ = channel.send(ApiEvent::Error { message: format!("body: {e}") });
             return;
         }
     };
     let task = tokio::spawn(async move {
-        let mut builder =
-            client.request(method.parse().unwrap_or(reqwest::Method::GET), &request.url);
+        let mut builder = client.request(method.parse().unwrap_or(reqwest::Method::GET), &request.url);
         for (name, value) in &request.headers {
             builder = builder.header(name, value);
         }
@@ -132,9 +115,7 @@ pub async fn send(
         let response = match builder.send().await {
             Ok(r) => r,
             Err(e) => {
-                let _ = channel.send(ApiEvent::Error {
-                    message: e.to_string(),
-                });
+                let _ = channel.send(ApiEvent::Error { message: e.to_string() });
                 return;
             }
         };
@@ -143,27 +124,17 @@ pub async fn send(
             .iter()
             .filter_map(|(n, v)| v.to_str().ok().map(|v| (n.to_string(), v.to_owned())))
             .collect();
-        let _ = channel.send(ApiEvent::Head {
-            status: response.status().as_u16(),
-            headers,
-        });
+        let _ = channel.send(ApiEvent::Head { status: response.status().as_u16(), headers });
         let mut stream = response.bytes_stream();
         while let Some(chunk) = stream.next().await {
             match chunk {
                 Ok(bytes) => {
-                    if channel
-                        .send(ApiEvent::Chunk {
-                            data: STANDARD.encode(&bytes),
-                        })
-                        .is_err()
-                    {
+                    if channel.send(ApiEvent::Chunk { data: STANDARD.encode(&bytes) }).is_err() {
                         return;
                     }
                 }
                 Err(e) => {
-                    let _ = channel.send(ApiEvent::Error {
-                        message: e.to_string(),
-                    });
+                    let _ = channel.send(ApiEvent::Error { message: e.to_string() });
                     return;
                 }
             }
@@ -181,9 +152,7 @@ mod tests {
     const BASE: &str = "http://127.0.0.1:7331";
 
     fn bearer(h: &[(String, String)]) -> Option<&str> {
-        h.iter()
-            .find(|(n, _)| n == "authorization")
-            .map(|(_, v)| v.as_str())
+        h.iter().find(|(n, _)| n == "authorization").map(|(_, v)| v.as_str())
     }
 
     #[test]
@@ -193,44 +162,22 @@ mod tests {
         assert_eq!(bearer(&h), Some("Bearer k"));
 
         let mut h = vec![("authorization".into(), format!("Bearer {PLACEHOLDER_KEY}"))];
-        authorize(
-            BASE,
-            &format!("{BASE}/sandboxes/s/ports/80/"),
-            "GET",
-            &mut h,
-            "k",
-        )
-        .unwrap();
+        authorize(BASE, &format!("{BASE}/sandboxes/s/ports/80/"), "GET", &mut h, "k").unwrap();
         assert_eq!(bearer(&h), None);
     }
 
     #[test]
     fn a_sandbox_token_passes_unchanged() {
         let mut h = vec![("authorization".into(), "Bearer sandbox-token".into())];
-        authorize(
-            BASE,
-            &format!("{BASE}/sandboxes/s/_hermitbox/ports"),
-            "POST",
-            &mut h,
-            "k",
-        )
-        .unwrap();
+        authorize(BASE, &format!("{BASE}/sandboxes/s/_hermitbox/ports"), "POST", &mut h, "k").unwrap();
         assert_eq!(bearer(&h), Some("Bearer sandbox-token"));
     }
 
     #[test]
     fn other_hosts_never_see_the_key() {
-        for url in [
-            "http://127.0.0.1:73310/v1/x",
-            "http://evil.example/v1/x",
-            "http://127.0.0.1:7331.evil/v1/x",
-        ] {
+        for url in ["http://127.0.0.1:73310/v1/x", "http://evil.example/v1/x", "http://127.0.0.1:7331.evil/v1/x"] {
             let mut h = vec![("authorization".into(), format!("Bearer {PLACEHOLDER_KEY}"))];
-            assert_eq!(
-                authorize(BASE, url, "GET", &mut h, "k"),
-                Err(Refusal::OtherHost),
-                "{url}"
-            );
+            assert_eq!(authorize(BASE, url, "GET", &mut h, "k"), Err(Refusal::OtherHost), "{url}");
         }
     }
 }

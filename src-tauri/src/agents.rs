@@ -24,14 +24,8 @@ pub enum Agent {
 }
 
 /// The design system's fixed order: Claude, Cursor, VS Code, Codex, ChatGPT.
-pub const ALL: [Agent; 6] = [
-    Agent::ClaudeCode,
-    Agent::ClaudeDesktop,
-    Agent::Cursor,
-    Agent::VsCode,
-    Agent::Codex,
-    Agent::Chatgpt,
-];
+pub const ALL: [Agent; 6] =
+    [Agent::ClaudeCode, Agent::ClaudeDesktop, Agent::Cursor, Agent::VsCode, Agent::Codex, Agent::Chatgpt];
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "kebab-case")]
@@ -53,12 +47,8 @@ pub struct Row {
 
 impl Agent {
     pub fn parse(id: &str) -> Option<Agent> {
-        ALL.into_iter().find(|a| {
-            serde_json::to_value(a)
-                .ok()
-                .and_then(|v| v.as_str().map(|s| s == id))
-                .unwrap_or(false)
-        })
+        ALL.into_iter()
+            .find(|a| serde_json::to_value(a).ok().and_then(|v| v.as_str().map(|s| s == id)).unwrap_or(false))
     }
 
     pub fn name(self) -> &'static str {
@@ -79,27 +69,16 @@ fn home() -> PathBuf {
 
 /// A program on the user's (login) PATH, with Windows' extensions.
 pub fn which(program: &str) -> Option<PathBuf> {
-    let path = crate::host::env::login_path()
-        .map(str::to_owned)
-        .or_else(|| std::env::var("PATH").ok())?;
+    let path = crate::host::env::login_path().map(str::to_owned).or_else(|| std::env::var("PATH").ok())?;
     let separator = if cfg!(windows) { ';' } else { ':' };
     let extensions: Vec<String> = if cfg!(windows) {
-        std::env::var("PATHEXT")
-            .unwrap_or(".EXE;.CMD;.BAT".into())
-            .split(';')
-            .map(|e| e.to_ascii_lowercase())
-            .collect()
+        std::env::var("PATHEXT").unwrap_or(".EXE;.CMD;.BAT".into()).split(';').map(|e| e.to_ascii_lowercase()).collect()
     } else {
         vec![String::new()]
     };
-    path.split(separator)
-        .filter(|d| !d.is_empty())
-        .find_map(|dir| {
-            extensions
-                .iter()
-                .map(|ext| Path::new(dir).join(format!("{program}{ext}")))
-                .find(|p| p.is_file())
-        })
+    path.split(separator).filter(|d| !d.is_empty()).find_map(|dir| {
+        extensions.iter().map(|ext| Path::new(dir).join(format!("{program}{ext}"))).find(|p| p.is_file())
+    })
 }
 
 fn config_dir() -> PathBuf {
@@ -107,9 +86,7 @@ fn config_dir() -> PathBuf {
 }
 
 fn claude_desktop_config() -> PathBuf {
-    config_dir()
-        .join("Claude")
-        .join("claude_desktop_config.json")
+    config_dir().join("Claude").join("claude_desktop_config.json")
 }
 
 fn vscode_user_mcp() -> PathBuf {
@@ -133,10 +110,7 @@ fn has_server(file: &Path, key: &str) -> bool {
 
 fn codex_connected() -> bool {
     std::fs::read_to_string(home().join(".codex").join("config.toml"))
-        .map(|t| {
-            t.lines()
-                .any(|l| l.trim() == format!("[mcp_servers.{NAME}]"))
-        })
+        .map(|t| t.lines().any(|l| l.trim() == format!("[mcp_servers.{NAME}]")))
         .unwrap_or(false)
 }
 
@@ -144,10 +118,7 @@ fn app_present(names: &[&str]) -> bool {
     if cfg!(target_os = "macos") {
         names.iter().any(|n| {
             Path::new("/Applications").join(format!("{n}.app")).exists()
-                || home()
-                    .join("Applications")
-                    .join(format!("{n}.app"))
-                    .exists()
+                || home().join("Applications").join(format!("{n}.app")).exists()
         })
     } else if cfg!(windows) {
         let local = dirs::data_local_dir().unwrap_or_default().join("Programs");
@@ -166,11 +137,7 @@ pub fn state(agent: Agent) -> State {
                 .and_then(|t| serde_json::from_str::<Value>(&t).ok())
                 .map(|v| v.get("mcpServers").and_then(|s| s.get(NAME)).is_some())
                 .unwrap_or(false);
-            if user {
-                State::Connected
-            } else {
-                found(which("claude").is_some())
-            }
+            if user { State::Connected } else { found(which("claude").is_some()) }
         }
         Agent::ClaudeDesktop => {
             if has_server(&claude_desktop_config(), "mcpServers") {
@@ -187,9 +154,7 @@ pub fn state(agent: Agent) -> State {
                 State::Connected
             } else {
                 found(
-                    which("cursor").is_some()
-                        || home().join(".cursor").is_dir()
-                        || app_present(&["Cursor", "cursor"]),
+                    which("cursor").is_some() || home().join(".cursor").is_dir() || app_present(&["Cursor", "cursor"]),
                 )
             }
         }
@@ -197,10 +162,7 @@ pub fn state(agent: Agent) -> State {
             if has_server(&vscode_user_mcp(), "servers") {
                 State::Connected
             } else {
-                found(
-                    which("code").is_some()
-                        || app_present(&["Visual Studio Code", "Microsoft VS Code"]),
-                )
+                found(which("code").is_some() || app_present(&["Visual Studio Code", "Microsoft VS Code"]))
             }
         }
         Agent::Codex => {
@@ -236,13 +198,7 @@ pub fn list() -> Vec<Row> {
 pub fn entry(server: &McpServer) -> Value {
     let mut value = json!({ "command": server.command, "args": server.args });
     if !server.env.is_empty() {
-        value["env"] = Value::Object(
-            server
-                .env
-                .iter()
-                .map(|(k, v)| (k.clone(), json!(v)))
-                .collect(),
-        );
+        value["env"] = Value::Object(server.env.iter().map(|(k, v)| (k.clone(), json!(v))).collect());
     }
     value
 }
@@ -250,11 +206,8 @@ pub fn entry(server: &McpServer) -> Value {
 /// Cursor's install link: the server JSON without its name, base64.
 pub fn cursor_link(server: &McpServer) -> String {
     let config = base64::engine::general_purpose::STANDARD.encode(entry(server).to_string());
-    let mut url =
-        url::Url::parse("cursor://anysphere.cursor-deeplink/mcp/install").expect("static URL");
-    url.query_pairs_mut()
-        .append_pair("name", NAME)
-        .append_pair("config", &config);
+    let mut url = url::Url::parse("cursor://anysphere.cursor-deeplink/mcp/install").expect("static URL");
+    url.query_pairs_mut().append_pair("name", NAME).append_pair("config", &config);
     url.into()
 }
 
@@ -274,24 +227,13 @@ async fn run(program: &Path, args: &[String]) -> Result<String, ConnectError> {
     let mut command = Command::new(program);
     command.args(args).stdin(std::process::Stdio::null());
     crate::host::env::quiet(&mut command);
-    let output = command
-        .output()
-        .await
-        .map_err(|e| ConnectError::Io(program.display().to_string(), e))?;
-    let text = format!(
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
+    let output = command.output().await.map_err(|e| ConnectError::Io(program.display().to_string(), e))?;
+    let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     if output.status.success() {
         Ok(text)
     } else {
         Err(ConnectError::Command {
-            what: format!(
-                "{} {}",
-                program.display(),
-                args.first().cloned().unwrap_or_default()
-            ),
+            what: format!("{} {}", program.display(), args.first().cloned().unwrap_or_default()),
             output: text,
         })
     }
@@ -346,12 +288,10 @@ pub fn put_json_entry(file: &Path, key: &str, value: Option<Value>) -> Result<()
     let object = root
         .as_object_mut()
         .ok_or_else(|| ConnectError::Refused(format!("{} is not a JSON object", file.display())))?;
-    let servers = object
-        .entry(key)
-        .or_insert_with(|| Value::Object(Map::new()));
-    let servers = servers.as_object_mut().ok_or_else(|| {
-        ConnectError::Refused(format!("{key} in {} is not an object", file.display()))
-    })?;
+    let servers = object.entry(key).or_insert_with(|| Value::Object(Map::new()));
+    let servers = servers
+        .as_object_mut()
+        .ok_or_else(|| ConnectError::Refused(format!("{key} in {} is not an object", file.display())))?;
     match value {
         Some(v) => {
             servers.insert(NAME.into(), v);
@@ -367,15 +307,11 @@ pub fn put_json_entry(file: &Path, key: &str, value: Option<Value>) -> Result<()
         std::fs::write(file.with_extension("json.bak"), text).map_err(io("backing up"))?;
     }
     let temporary = file.with_extension("json.hermitbox-tmp");
-    std::fs::write(
-        &temporary,
-        format!("{}\n", serde_json::to_string_pretty(&root).expect("JSON")),
-    )
-    .map_err(io("writing"))?;
+    std::fs::write(&temporary, format!("{}\n", serde_json::to_string_pretty(&root).expect("JSON")))
+        .map_err(io("writing"))?;
     #[cfg(unix)]
     if let Ok(meta) = std::fs::metadata(file) {
-        std::fs::set_permissions(&temporary, meta.permissions())
-            .map_err(io("keeping the mode of"))?;
+        std::fs::set_permissions(&temporary, meta.permissions()).map_err(io("keeping the mode of"))?;
     }
     std::fs::rename(&temporary, file).map_err(io("replacing"))
 }
@@ -391,11 +327,7 @@ pub struct Outcome {
 }
 
 pub async fn connect(agent: Agent, server: &McpServer) -> Result<Outcome, ConnectError> {
-    let done = |restart| Outcome {
-        state: state(agent),
-        open: None,
-        restart,
-    };
+    let done = |restart| Outcome { state: state(agent), open: None, restart };
     match agent {
         Agent::ClaudeCode => {
             let claude = which("claude").ok_or(ConnectError::Missing("claude"))?;
@@ -433,17 +365,7 @@ pub async fn disconnect(agent: Agent) -> Result<State, ConnectError> {
     match agent {
         Agent::ClaudeCode => {
             let claude = which("claude").ok_or(ConnectError::Missing("claude"))?;
-            run(
-                &claude,
-                &[
-                    "mcp".into(),
-                    "remove".into(),
-                    "--scope".into(),
-                    "user".into(),
-                    NAME.into(),
-                ],
-            )
-            .await?;
+            run(&claude, &["mcp".into(), "remove".into(), "--scope".into(), "user".into(), NAME.into()]).await?;
         }
         Agent::Codex => {
             let codex = which("codex").ok_or(ConnectError::Missing("codex"))?;
@@ -495,18 +417,9 @@ mod tests {
     fn the_cursor_link_carries_the_entry_without_its_name() {
         let link = cursor_link(&server());
         let url = url::Url::parse(&link).unwrap();
-        let config = url
-            .query_pairs()
-            .find(|(k, _)| k == "config")
-            .unwrap()
-            .1
-            .into_owned();
-        let value: Value = serde_json::from_slice(
-            &base64::engine::general_purpose::STANDARD
-                .decode(config)
-                .unwrap(),
-        )
-        .unwrap();
+        let config = url.query_pairs().find(|(k, _)| k == "config").unwrap().1.into_owned();
+        let value: Value =
+            serde_json::from_slice(&base64::engine::general_purpose::STANDARD.decode(config).unwrap()).unwrap();
         assert_eq!(value["command"], "/x/limactl");
         assert!(value.get("name").is_none());
     }
@@ -515,11 +428,7 @@ mod tests {
     fn a_config_file_keeps_its_other_entries_and_a_backup() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("claude_desktop_config.json");
-        std::fs::write(
-            &file,
-            r#"{"mcpServers":{"other":{"command":"o"}},"theme":"dark"}"#,
-        )
-        .unwrap();
+        std::fs::write(&file, r#"{"mcpServers":{"other":{"command":"o"}},"theme":"dark"}"#).unwrap();
         put_json_entry(&file, "mcpServers", Some(entry(&server()))).unwrap();
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
         assert_eq!(v["mcpServers"]["other"]["command"], "o");
@@ -528,9 +437,7 @@ mod tests {
         assert!(file.with_extension("json.bak").exists());
         put_json_entry(&file, "mcpServers", None).unwrap();
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        assert!(
-            v["mcpServers"].get("hermitbox").is_none() && v["mcpServers"].get("other").is_some()
-        );
+        assert!(v["mcpServers"].get("hermitbox").is_none() && v["mcpServers"].get("other").is_some());
     }
 
     #[cfg(unix)]
@@ -541,10 +448,7 @@ mod tests {
         std::fs::write(&target, "{}").unwrap();
         let link = dir.path().join("config.json");
         std::os::unix::fs::symlink(&target, &link).unwrap();
-        assert!(matches!(
-            put_json_entry(&link, "mcpServers", Some(json!({}))),
-            Err(ConnectError::Refused(_))
-        ));
+        assert!(matches!(put_json_entry(&link, "mcpServers", Some(json!({}))), Err(ConnectError::Refused(_))));
     }
 
     #[test]

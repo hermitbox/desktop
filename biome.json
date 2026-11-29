@@ -13,11 +13,11 @@
       "scripts/**/*.ts",
       "scripts/**/*.mjs",
       "**/*.json",
-      "!**/node_modules/**",
-      "!ui/dist/**",
-      "!ui/public/brand/**",
-      "!infra/dl/public/**",
-      "!src-tauri/**",
+      "!**/node_modules",
+      "!ui/dist",
+      "!ui/public/brand",
+      "!infra/dl/public",
+      "!src-tauri",
       "!brand.json",
       "!**/bun.lock"
     ]

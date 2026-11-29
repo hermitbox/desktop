@@ -7,9 +7,11 @@ export const ICONS = {
     'M4 1h4v1h-4zM1 2h10v1h-10zM1 3h1v1h-1zM10 3h1v1h-1zM1 4h1v1h-1zM4 4h4v1h-4zM10 4h1v1h-1zM1 5h1v1h-1zM3 5h2v1h-2zM7 5h2v1h-2zM10 5h1v1h-1zM1 6h1v1h-1zM3 6h2v1h-2zM7 6h2v1h-2zM10 6h1v1h-1zM1 7h1v1h-1zM4 7h4v1h-4zM10 7h1v1h-1zM1 8h1v1h-1zM10 8h1v1h-1zM1 9h10v1h-10z',
   fork: 'M1 1h2v1h-2zM9 1h2v1h-2zM1 2h2v1h-2zM9 2h2v1h-2zM1 3h2v1h-2zM9 3h2v1h-2zM2 4h1v1h-1zM9 4h1v1h-1zM2 5h2v1h-2zM8 5h2v1h-2zM3 6h6v1h-6zM5 7h2v1h-2zM5 8h2v1h-2zM4 9h4v1h-4zM4 10h4v1h-4z',
   more: 'M1 5h2v1h-2zM5 5h2v1h-2zM9 5h2v1h-2zM1 6h2v1h-2zM5 6h2v1h-2zM9 6h2v1h-2z',
-  start: 'M2 1h1v1h-1zM2 2h3v1h-3zM2 3h5v1h-5zM2 4h7v1h-7zM2 5h8v1h-8zM2 6h8v1h-8zM2 7h7v1h-7zM2 8h5v1h-5zM2 9h3v1h-3zM2 10h1v1h-1z',
+  start:
+    'M2 1h1v1h-1zM2 2h3v1h-3zM2 3h5v1h-5zM2 4h7v1h-7zM2 5h8v1h-8zM2 6h8v1h-8zM2 7h7v1h-7zM2 8h5v1h-5zM2 9h3v1h-3zM2 10h1v1h-1z',
   stop: 'M2 2h8v1h-8zM2 3h8v1h-8zM2 4h8v1h-8zM2 5h8v1h-8zM2 6h8v1h-8zM2 7h8v1h-8zM2 8h8v1h-8zM2 9h8v1h-8z',
-  sleep: 'M4 1h4v1h-4zM3 2h3v1h-3zM2 3h3v1h-3zM2 4h2v1h-2zM2 5h2v1h-2zM2 6h2v1h-2zM2 7h3v1h-3zM3 8h4v1h-4zM9 8h1v1h-1zM4 9h6v1h-6zM6 10h2v1h-2z',
+  sleep:
+    'M4 1h4v1h-4zM3 2h3v1h-3zM2 3h3v1h-3zM2 4h2v1h-2zM2 5h2v1h-2zM2 6h2v1h-2zM2 7h3v1h-3zM3 8h4v1h-4zM9 8h1v1h-1zM4 9h6v1h-6zM6 10h2v1h-2z',
   wake: 'M5 1h2v1h-2zM1 2h1v1h-1zM5 2h2v1h-2zM10 2h1v1h-1zM2 3h1v1h-1zM9 3h1v1h-1zM4 4h4v1h-4zM0 5h2v1h-2zM4 5h4v1h-4zM10 5h2v1h-2zM0 6h2v1h-2zM4 6h4v1h-4zM10 6h2v1h-2zM4 7h4v1h-4zM2 8h1v1h-1zM9 8h1v1h-1zM1 9h1v1h-1zM5 9h2v1h-2zM10 9h1v1h-1zM5 10h2v1h-2z',
   rest: 'M1 1h10v1h-10zM1 2h10v1h-10zM1 3h1v1h-1zM10 3h1v1h-1zM1 4h1v1h-1zM4 4h4v1h-4zM10 4h1v1h-1zM1 5h1v1h-1zM10 5h1v1h-1zM1 6h1v1h-1zM10 6h1v1h-1zM1 7h1v1h-1zM10 7h1v1h-1zM1 8h1v1h-1zM10 8h1v1h-1zM1 9h10v1h-10z',
   link: 'M6 1h5v1h-5zM8 2h3v1h-3zM7 3h1v1h-1zM9 3h2v1h-2zM6 4h1v1h-1zM10 4h1v1h-1zM1 5h3v1h-3zM5 5h1v1h-1zM1 6h1v1h-1zM4 6h1v1h-1zM1 7h1v1h-1zM7 7h1v1h-1zM1 8h1v1h-1zM7 8h1v1h-1zM1 9h7v1h-7z',

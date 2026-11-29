@@ -32,7 +32,9 @@ export function sdk() {
 export async function refresh() {
   try {
     const list = await sdk().sandboxes()
-    app.sandboxes = list.map((s) => s.toJSON()).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    app.sandboxes = list
+      .map((s) => s.toJSON())
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
     app.listError = ''
     if (app.selected && !app.sandboxes.some((s) => s.id === app.selected)) app.selected = null
     if (!app.selected && app.sandboxes[0]) app.selected = app.sandboxes[0].id
@@ -61,7 +63,8 @@ export async function boot() {
     clearInterval(poller)
     poller = setInterval(refresh, 2000)
   } catch (error) {
-    app.error = typeof error === 'string' ? error : error instanceof Error ? error.message : JSON.stringify(error)
+    app.error =
+      typeof error === 'string' ? error : error instanceof Error ? error.message : JSON.stringify(error)
     app.phase = 'failed'
   }
 }
