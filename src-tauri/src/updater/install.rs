@@ -507,6 +507,19 @@ fn spawn_macos_restart(
     Ok(())
 }
 
+/// Encodes a PowerShell script as UTF-16LE Base64 for `-EncodedCommand`, avoiding Win32
+/// command-line quote stripping.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) fn encode_powershell_command(script: &str) -> String {
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+    let utf16le: Vec<u8> = script
+        .encode_utf16()
+        .flat_map(|unit| unit.to_le_bytes())
+        .collect();
+    STANDARD.encode(utf16le)
+}
+
 #[cfg(target_os = "windows")]
 fn spawn_windows_install_and_restart(
     wait_pid: u32,
@@ -519,7 +532,7 @@ fn spawn_windows_install_and_restart(
     use std::process::{Command, Stdio};
 
     // Win32 Process Creation Flags (Microsoft Learn: Process Creation Flags).
-    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
     let installer = strip_windows_verbatim(staged_installer);
@@ -539,31 +552,40 @@ fn spawn_windows_install_and_restart(
         .map_err(|e| UpdateError::Install(format!("encoding restart arguments: {e}")))?;
 
     // Fixed script with all paths and arguments supplied via environment variables (no quoting or
-    // interpolation of untrusted paths into script source).
-    let script = concat!(
-        "$ErrorActionPreference = 'Stop'; ",
-        "try { ",
-        "  Wait-Process -Id ([int]$env:HB_UPD_PID) -Timeout 30 -ErrorAction SilentlyContinue; ",
-        "  Start-Sleep -Milliseconds 200; ",
-        "  $p = Start-Process -FilePath $env:HB_UPD_INSTALLER -ArgumentList '/S' -Wait -PassThru -NoNewWindow; ",
-        "  if ($p.ExitCode -ne 0) { throw \"NSIS installer exited $($p.ExitCode)\" }; ",
-        "  Remove-Item -LiteralPath $env:HB_UPD_INSTALLER -Force -ErrorAction SilentlyContinue; ",
-        "  $argsList = @(); ",
-        "  if ($env:HB_UPD_ARGS_JSON) { ",
-        "    $parsed = $env:HB_UPD_ARGS_JSON | ConvertFrom-Json; ",
-        "    if ($null -ne $parsed) { $argsList = @($parsed) } ",
-        "  }; ",
-        "  if ($argsList.Count -gt 0) { ",
-        "    $quoted = $argsList | ForEach-Object { '\"' + ($_ -replace '\"', '\\\"') + '\"' }; ",
-        "    Start-Process -FilePath $env:HB_UPD_EXE -ArgumentList ($quoted -join ' ') ",
-        "  } else { ",
-        "    Start-Process -FilePath $env:HB_UPD_EXE ",
-        "  } ",
-        "} catch { ",
-        "  $_ | Out-String | Out-File -LiteralPath $env:HB_UPD_LOG -Encoding utf8; ",
-        "  exit 1 ",
-        "}"
-    );
+    // interpolation of untrusted paths into script source), encoded via -EncodedCommand so Win32
+    // command-line parsing never strips quotes.
+    let script = r#"
+$ErrorActionPreference = 'Stop'
+try {
+  Wait-Process -Id ([int]$env:HB_UPD_PID) -Timeout 30 -ErrorAction SilentlyContinue
+  Start-Sleep -Milliseconds 300
+  $p = Start-Process -FilePath $env:HB_UPD_INSTALLER -ArgumentList '/S' -Wait -PassThru
+  if ($p.ExitCode -ne 0) {
+    throw "NSIS installer exited $($p.ExitCode)"
+  }
+  Remove-Item -LiteralPath $env:HB_UPD_INSTALLER -Force -ErrorAction SilentlyContinue
+  $argsList = @()
+  if ($env:HB_UPD_ARGS_JSON) {
+    $parsed = $env:HB_UPD_ARGS_JSON | ConvertFrom-Json
+    if ($null -ne $parsed) {
+      $argsList = @($parsed)
+    }
+  }
+  if ($argsList.Count -gt 0) {
+    $quoted = @()
+    foreach ($a in $argsList) {
+      $quoted += '"' + ($a -replace '"', '\"') + '"'
+    }
+    Start-Process -FilePath $env:HB_UPD_EXE -ArgumentList ($quoted -join ' ')
+  } else {
+    Start-Process -FilePath $env:HB_UPD_EXE
+  }
+} catch {
+  $_ | Out-String | Out-File -LiteralPath $env:HB_UPD_LOG -Encoding utf8
+  exit 1
+}
+"#;
+    let encoded = encode_powershell_command(script);
 
     let ps = std::env::var_os("SystemRoot")
         .map(|root| {
@@ -582,15 +604,15 @@ fn spawn_windows_install_and_restart(
             "-NonInteractive",
             "-WindowStyle",
             "Hidden",
-            "-Command",
-            script,
+            "-EncodedCommand",
+            &encoded,
         ])
         .env("HB_UPD_PID", wait_pid.to_string())
         .env("HB_UPD_INSTALLER", &installer)
         .env("HB_UPD_EXE", exe)
         .env("HB_UPD_LOG", &log_path)
         .env("HB_UPD_ARGS_JSON", &args_json)
-        .creation_flags(DETACHED_PROCESS | CREATE_NO_WINDOW)
+        .creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -629,6 +651,12 @@ mod tests {
             strip_windows_verbatim(Path::new(r"C:\Users\a\Hermitbox\hermitbox-desktop.exe")),
             PathBuf::from(r"C:\Users\a\Hermitbox\hermitbox-desktop.exe")
         );
+    }
+
+    #[test]
+    fn powershell_encoded_command_uses_utf16le_base64() {
+        // "hi" in UTF-16LE is [0x68, 0x00, 0x69, 0x00], Base64 "aABpAA==".
+        assert_eq!(encode_powershell_command("hi"), "aABpAA==");
     }
 
     #[test]
