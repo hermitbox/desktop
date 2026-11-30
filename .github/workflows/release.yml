@@ -29,6 +29,11 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
+      - name: Probe the runner account
+        run: |
+          id; umask
+          g=$(id -g); getent group "$g"
+          echo "accounts with this primary group:"; awk -F: -v g="$g" '$4 == g {print $1}' /etc/passwd
       - name: Release the version from dl.hbx.sh
         env:
           GH_TOKEN: ${{ github.token }}
