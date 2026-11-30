@@ -7,7 +7,7 @@ import { extname, join } from 'node:path'
 import { chromium } from '../../../ui/node_modules/playwright/index.mjs'
 
 const root = new URL('../public/', import.meta.url).pathname
-const list = readFileSync(process.argv[2], 'utf8')
+let list = readFileSync(process.argv[2], 'utf8')
 const types = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -103,16 +103,56 @@ for (const v of visitors) {
     .locator('.hb-card:has-text("Linux") .hb-btn')
     .first()
     .textContent()
+  // "Check what you downloaded" opens on the visitor's platform (Linux when unknown), with that
+  // platform's own tools and the file its card offers first.
+  const tab = v.first[0] ?? 'Linux'
+  const selected = await page
+    .locator('#check-tabs [aria-selected="true"]')
+    .textContent()
+  const offered = await page
+    .locator(`.hb-card:has(.hb-card__bar span:text-is("${tab}")) .hb-btn`)
+    .first()
+    .getAttribute('href')
+  const commands = await page.locator('#check-panel').textContent()
+  const tool = tab.startsWith('macOS')
+    ? 'shasum -a 512'
+    : tab === 'Windows'
+      ? 'Get-FileHash -Algorithm SHA512'
+      : 'sha512sum'
   const want = [...v.first, ...usual.filter((t) => !v.first.includes(t))]
   const ok =
     JSON.stringify(titles) === JSON.stringify(want) &&
     JSON.stringify(marked) === JSON.stringify(v.first) &&
     pick === Boolean(v.pick) &&
     primaries.length === (v.first.length ? v.first.length : usual.length) &&
-    linuxMain.includes('AppImage')
+    linuxMain.includes('AppImage') &&
+    selected === tab &&
+    commands.includes(
+      `${tool} ${tab === 'Windows' ? '.\\' : ''}${offered.split('/').pop()}`,
+    )
   if (!ok) failed++
   console.log(
-    `${ok ? 'ok  ' : 'FAIL'} ${v.name}: ${titles.join(' | ')}${marked.length ? ` (marked: ${marked.join(', ')})` : ''}`,
+    `${ok ? 'ok  ' : 'FAIL'} ${v.name}: ${titles.join(' | ')}${marked.length ? ` (marked: ${marked.join(', ')})` : ''}; checks: ${selected}`,
+  )
+  await page.close()
+}
+// A release published without the signing key: its digests only, so the check shows the
+// checksum step alone and no statement.
+{
+  const signed = JSON.parse(list)
+  list = JSON.stringify({
+    ...signed,
+    files: signed.files.map(({ statement, signature, ...f }) => f),
+  })
+  const page = await browser.newPage()
+  await page.goto(url)
+  await page.locator('#check-panel pre').first().waitFor()
+  const steps = await page.locator('#check-panel pre').count()
+  const statement = await page.locator('#signed').isVisible()
+  const ok = steps === 1 && !statement
+  if (!ok) failed++
+  console.log(
+    `${ok ? 'ok  ' : 'FAIL'} Unsigned release: ${steps} step(s), statement ${statement ? 'shown' : 'not shown'}`,
   )
   await page.close()
 }
