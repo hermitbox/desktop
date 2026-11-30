@@ -1,6 +1,7 @@
-/** The window's state: is hermitbox up, which sandboxes exist, which one is open. The list is
- * polled every 2 s (the public API has no project-wide stream yet); the open sandbox streams
- * its own events and metrics. Not for drawing: the components do that. */
+/** The window's state: is hermitbox up, which sandboxes exist, which one is open, and whether a
+ * newer version of Hermitbox Desktop is available on dl.hbx.sh. The sandbox list is polled every
+ * 2 s (the public API has no project-wide stream yet); the open sandbox streams its own events
+ * and metrics. Not for drawing: the components do that. */
 import type { Hermitbox, Sandbox } from 'hermitbox'
 import {
   client,
@@ -8,10 +9,16 @@ import {
   hostInfo,
   hostStart,
   type Progress,
+  type UpdateProgress,
+  type UpdateStatus,
+  updateCheck,
+  updateInstall,
 } from './bridge'
 
 export type SandboxView = ReturnType<Sandbox['toJSON']>
 export type Page = 'sandboxes' | 'agents' | 'machine'
+
+const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
 
 export const app = $state({
   phase: 'starting' as 'starting' | 'ready' | 'failed',
@@ -25,14 +32,71 @@ export const app = $state({
   page: 'sandboxes' as Page,
   startedAt: performance.now(),
   readyMs: 0,
+  update: {
+    phase: 'idle' as 'idle' | 'checking' | 'installing' | 'restarting',
+    status: null as UpdateStatus | null,
+    progress: null as UpdateProgress | null,
+    error: '',
+    dismissed: false,
+  },
 })
 
 let hb: Hermitbox | undefined
 let poller: ReturnType<typeof setInterval> | undefined
+let updatePoller: ReturnType<typeof setInterval> | undefined
 
 export function sdk() {
   if (!hb) throw new Error('hermitbox is not running yet')
   return hb
+}
+
+function errorText(error: unknown) {
+  return typeof error === 'string'
+    ? error
+    : error instanceof Error
+      ? error.message
+      : JSON.stringify(error)
+}
+
+export async function checkUpdates(quiet = false) {
+  if (app.update.phase === 'installing' || app.update.phase === 'restarting')
+    return
+  app.update.phase = 'checking'
+  if (!quiet) {
+    app.update.error = ''
+    app.update.dismissed = false
+  }
+  try {
+    app.update.status = await updateCheck()
+    app.update.error = ''
+  } catch (error) {
+    if (!quiet) {
+      app.update.error = errorText(error)
+      app.update.dismissed = false
+    }
+  } finally {
+    if (app.update.phase === 'checking') app.update.phase = 'idle'
+  }
+}
+
+export async function installUpdate() {
+  if (app.update.phase === 'installing' || app.update.phase === 'restarting')
+    return
+  app.update.phase = 'installing'
+  app.update.error = ''
+  app.update.dismissed = false
+  app.update.progress = null
+  try {
+    await updateInstall((p) => {
+      app.update.progress = p
+    })
+    app.update.phase = 'restarting'
+  } catch (error) {
+    app.update.phase = 'idle'
+    app.update.progress = null
+    app.update.error = errorText(error)
+    app.update.dismissed = false
+  }
 }
 
 export async function refresh() {
@@ -57,6 +121,11 @@ export async function boot() {
   app.startedAt = performance.now()
   try {
     app.info = await hostInfo()
+    void checkUpdates(true)
+    clearInterval(updatePoller)
+    updatePoller = setInterval(() => {
+      void checkUpdates(true)
+    }, UPDATE_CHECK_INTERVAL_MS)
     const up = await hostStart((p) => {
       const last = app.steps.at(-1)
       if (last && last.step === p.step) app.steps[app.steps.length - 1] = p
@@ -70,12 +139,7 @@ export async function boot() {
     clearInterval(poller)
     poller = setInterval(refresh, 2000)
   } catch (error) {
-    app.error =
-      typeof error === 'string'
-        ? error
-        : error instanceof Error
-          ? error.message
-          : JSON.stringify(error)
+    app.error = errorText(error)
     app.phase = 'failed'
   }
 }

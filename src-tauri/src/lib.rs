@@ -7,6 +7,7 @@ pub mod api;
 pub mod host;
 pub mod pins;
 pub mod selftest;
+pub mod updater;
 
 use host::{Connection, Layer, McpServer, Progress};
 use serde_json::{Value, json};
@@ -22,6 +23,7 @@ pub struct App {
     connection: RwLock<Option<Connection>>,
     supervisor: Mutex<Option<tokio::process::Child>>,
     starting: tokio::sync::Mutex<()>,
+    updating: tokio::sync::Mutex<()>,
     streams: api::Streams,
     http: reqwest::Client,
 }
@@ -67,6 +69,7 @@ impl App {
             connection: RwLock::new(None),
             supervisor: Mutex::new(None),
             starting: tokio::sync::Mutex::new(()),
+            updating: tokio::sync::Mutex::new(()),
             streams: api::Streams::default(),
             http: reqwest::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
@@ -229,6 +232,37 @@ async fn open_preview(
         .map_err(|e| e.to_string())
 }
 
+/// Checks dl.hbx.sh for a newer version of Hermitbox Desktop.
+#[tauri::command]
+async fn update_check() -> Result<updater::UpdateStatus, String> {
+    updater::check(&updater::Source::production())
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Downloads the newer release for this platform, checks its SHA-512 and ML-DSA-65 statement
+/// against keys/desktop-release.pem, installs it, and exits so the updated app restarts.
+#[tauri::command]
+async fn update_install(
+    handle: tauri::AppHandle,
+    app: State<'_, App>,
+    on_progress: Channel<updater::UpdateProgress>,
+) -> Result<updater::AppliedUpdate, String> {
+    let _once = app.updating.lock().await;
+    make_dirs(&app.data, 0o700).map_err(|e| e.to_string())?;
+    let report = |p: updater::UpdateProgress| {
+        let _ = on_progress.send(p);
+    };
+    let applied = updater::apply(&updater::Source::production(), &app.data, &[], report)
+        .await
+        .map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        handle.exit(0);
+    });
+    Ok(applied)
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -243,7 +277,9 @@ pub fn run() {
             agents_list,
             agent_connect,
             agent_disconnect,
-            open_preview
+            open_preview,
+            update_check,
+            update_install
         ])
         .build(tauri::generate_context!())
         .expect("Hermitbox Desktop starts")
