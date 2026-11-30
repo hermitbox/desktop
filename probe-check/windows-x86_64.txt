@@ -1,0 +1,6 @@
+Get-FileHash -Algorithm SHA512 .\Hermitbox-0.1.3-x86_64-setup.exe
+
+foreach ($n in 'Hermitbox-0.1.3-x86_64-setup.exe.statement', 'Hermitbox-0.1.3-x86_64-setup.exe.statement.sig', 'desktop-release.pem') { curl.exe -fsSLO "https://dl.hbx.sh/desktop/0.1.3/$n" }
+& 'C:\Program Files\Git\usr\bin\openssl.exe' pkeyutl -verify -pubin -inkey desktop-release.pem -rawin -in Hermitbox-0.1.3-x86_64-setup.exe.statement -sigfile Hermitbox-0.1.3-x86_64-setup.exe.statement.sig
+
+(Get-FileHash -Algorithm SHA512 .\Hermitbox-0.1.3-x86_64-setup.exe).Hash.ToLower() -eq (Get-Content .\Hermitbox-0.1.3-x86_64-setup.exe.statement)[-1]

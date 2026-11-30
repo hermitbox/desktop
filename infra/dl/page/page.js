@@ -112,6 +112,140 @@
     if (os === 'linux' && arch) return { prefixes: [`linux-${arch}`] }
     return { prefixes: [] }
   }
+  // "Check what you downloaded": each platform's own commands for its main download, as run on
+  // that platform (desktop run 46411232947). The visitor's platform is selected; the others are
+  // one tab away.
+  const COMMANDS = {
+    linux: (f, base) => [
+      [
+        'Its SHA-512, which is the one beside the download:',
+        [`sha512sum ${f}`],
+      ],
+      [
+        'The signature over its statement, with the desktop release key. It prints “Signature Verified Successfully”.',
+        [
+          `for n in ${f}.statement ${f}.statement.sig desktop-release.pem; do curl -fsSLO "${base}/$n"; done`,
+          `openssl pkeyutl -verify -pubin -inkey desktop-release.pem -rawin -in ${f}.statement -sigfile ${f}.statement.sig`,
+        ],
+        'This needs OpenSSL 3.5 or later: Debian 13 has it; Ubuntu 24.04, Ubuntu 25.04 and Fedora 42 have older ones without ML-DSA. Without it, the same check runs in a container:',
+        [
+          `docker run --rm -v "$PWD:/w" -w /w alpine:3.22 sh -c 'apk add -q openssl && openssl pkeyutl -verify -pubin -inkey desktop-release.pem -rawin -in ${f}.statement -sigfile ${f}.statement.sig'`,
+        ],
+      ],
+      [
+        'That the statement names this file:',
+        [
+          `[ "$(tail -n 1 ${f}.statement)" = "$(sha512sum ${f} | cut -d' ' -f1)" ] && echo "the statement names this file"`,
+        ],
+      ],
+    ],
+    macos: (f, base) => [
+      [
+        'Its SHA-512, which is the one beside the download:',
+        [`shasum -a 512 ${f}`],
+      ],
+      [
+        "The signature over its statement, with the desktop release key. macOS's own openssl is LibreSSL, which has no ML-DSA; Homebrew's OpenSSL has it. It prints “Signature Verified Successfully”.",
+        [
+          `for n in ${f}.statement ${f}.statement.sig desktop-release.pem; do curl -fsSLO "${base}/$n"; done`,
+          'brew install openssl@3',
+          `"$(brew --prefix openssl@3)/bin/openssl" pkeyutl -verify -pubin -inkey desktop-release.pem -rawin -in ${f}.statement -sigfile ${f}.statement.sig`,
+        ],
+      ],
+      [
+        'That the statement names this file:',
+        [
+          `[ "$(tail -n 1 ${f}.statement)" = "$(shasum -a 512 ${f} | cut -d' ' -f1)" ] && echo "the statement names this file"`,
+        ],
+      ],
+    ],
+    windows: (f, base) => [
+      [
+        'In PowerShell, its SHA-512, which is the one beside the download, in capitals:',
+        [`Get-FileHash -Algorithm SHA512 .\\${f}`],
+      ],
+      [
+        'The signature over its statement, with the desktop release key. Windows has no OpenSSL of its own; Git for Windows brings one with ML-DSA (3.5 or later). It prints “Signature Verified Successfully”.',
+        [
+          `foreach ($n in '${f}.statement', '${f}.statement.sig', 'desktop-release.pem') { curl.exe -fsSLO "${base}/$n" }`,
+          `& 'C:\\Program Files\\Git\\usr\\bin\\openssl.exe' pkeyutl -verify -pubin -inkey desktop-release.pem -rawin -in ${f}.statement -sigfile ${f}.statement.sig`,
+        ],
+      ],
+      [
+        'That the statement names this file (it prints True):',
+        [
+          `(Get-FileHash -Algorithm SHA512 .\\${f}).Hash.ToLower() -eq (Get-Content .\\${f}.statement)[-1]`,
+        ],
+      ],
+    ],
+  }
+  function checks(platforms, mine, filesOf, version) {
+    const base = `https://dl.hbx.sh/desktop/${version}`
+    const tabs = document.getElementById('check-tabs')
+    const panel = document.getElementById('check-panel')
+    const shown = platforms
+      .map((p) => [p, filesOf(p[0], p[3])[0]])
+      .filter(([, f]) => f)
+    if (!shown.length) return
+    const show = ([[prefix], f]) => {
+      for (const t of tabs.children) {
+        const on = t.dataset.prefix === prefix
+        t.setAttribute('aria-selected', String(on))
+        // Within the tab row only, so a narrow screen shows the selected tab without the page moving.
+        if (on)
+          tabs.scrollLeft +=
+            t.getBoundingClientRect().left - tabs.getBoundingClientRect().left
+      }
+      panel.setAttribute('aria-labelledby', `tab-${prefix}`)
+      const name = f.url.split('/').pop()
+      const steps = COMMANDS[prefix.split('-')[0]](name, base)
+      panel.replaceChildren(
+        ...steps.flatMap(([title, lines, note, more]) => [
+          el('h3', { class: 'h3' }, title),
+          el('pre', { class: 'hb-code' }, el('code', {}, lines.join('\n'))),
+          ...(note
+            ? [
+                el('p', {}, note),
+                el(
+                  'pre',
+                  { class: 'hb-code' },
+                  el('code', {}, more.join('\n')),
+                ),
+              ]
+            : []),
+        ]),
+      )
+    }
+    for (const entry of shown) {
+      const [[prefix, title]] = entry
+      const tab = el(
+        'button',
+        {
+          type: 'button',
+          class: 'hb-tab',
+          role: 'tab',
+          id: `tab-${prefix}`,
+          'aria-controls': 'check-panel',
+          'data-prefix': prefix,
+        },
+        title,
+      )
+      tab.addEventListener('click', () => show(entry))
+      tabs.append(tab)
+    }
+    // Left and right move between tabs, as a tab list does.
+    tabs.addEventListener('keydown', (e) => {
+      const all = [...tabs.children]
+      const at = all.indexOf(document.activeElement)
+      if (at < 0 || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return
+      const next =
+        all[(at + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length]
+      next.focus()
+      next.click()
+    })
+    document.getElementById('check').hidden = false
+    show(shown.find(([p]) => p === mine) ?? shown[0])
+  }
   try {
     const list = await (
       await fetch('/desktop/downloads.json', { cache: 'no-cache' })
@@ -128,32 +262,15 @@
       )
     document.getElementById('signing').hidden = false
     document.getElementById('sums').href = `/desktop/${list.version}/SHA512SUMS`
-    if (list.files.some((f) => f.statement)) {
-      document.getElementById('pq').replaceChildren(
-        'Each file also has an ML-DSA-65 statement (version, target, SHA-512) signed with the ',
-        el(
-          'a',
-          {
-            class: 'hb-link',
-            href: `/desktop/${list.version}/desktop-release.pem`,
-          },
-          'desktop release key',
-        ),
-        '. Check it with OpenSSL 3.5 or later: ',
-        el(
-          'code',
-          { class: 'hb-code-inline' },
-          'openssl pkeyutl -verify -pubin -inkey desktop-release.pem -rawin -in <file>.statement -sigfile <file>.statement.sig',
-        ),
-        ", then compare the statement's SHA-512 with the file's.",
-      )
-    }
+    document.getElementById('key').href =
+      `/desktop/${list.version}/desktop-release.pem`
     const cards = document.getElementById('cards')
     // When the visitor's machine is known, its card holds the page's one main button.
-    const card = ([prefix, title, note, kinds], mine, quiet) => {
-      // In the card's own order (its first kind is its main download), whatever the list's order.
+    // A platform's files in its card's order (its first kind is its main download), whatever the
+    // list's order.
+    const filesOf = (prefix, kinds) => {
       const order = Object.keys(kinds)
-      const files = list.files
+      return list.files
         .filter(
           (f) =>
             f.id.startsWith(`${prefix}-`) &&
@@ -164,6 +281,9 @@
             order.indexOf(a.id.slice(prefix.length + 1)) -
             order.indexOf(b.id.slice(prefix.length + 1)),
         )
+    }
+    const card = ([prefix, title, note, kinds], mine, quiet) => {
+      const files = filesOf(prefix, kinds)
       const body = el(
         'div',
         { class: 'hb-card__body' },
@@ -238,6 +358,7 @@
     for (const p of mine) cards.append(card(p, true, false))
     for (const p of PLATFORMS)
       if (!mine.includes(p)) cards.append(card(p, false, mine.length > 0))
+    checks(PLATFORMS, mine[0], filesOf, list.version)
   } catch {
     // The page's own HTML already says no build is published yet, with the Linux install line.
   }

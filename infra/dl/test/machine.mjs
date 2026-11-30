@@ -103,16 +103,36 @@ for (const v of visitors) {
     .locator('.hb-card:has-text("Linux") .hb-btn')
     .first()
     .textContent()
+  // "Check what you downloaded" opens on the visitor's platform (Linux when unknown), with that
+  // platform's own tools and the file its card offers first.
+  const tab = v.first[0] ?? 'Linux'
+  const selected = await page
+    .locator('#check-tabs [aria-selected="true"]')
+    .textContent()
+  const offered = await page
+    .locator(`.hb-card:has(.hb-card__bar span:text-is("${tab}")) .hb-btn`)
+    .first()
+    .getAttribute('href')
+  const commands = await page.locator('#check-panel').textContent()
+  const tool = tab.startsWith('macOS')
+    ? 'shasum -a 512'
+    : tab === 'Windows'
+      ? 'Get-FileHash -Algorithm SHA512'
+      : 'sha512sum'
   const want = [...v.first, ...usual.filter((t) => !v.first.includes(t))]
   const ok =
     JSON.stringify(titles) === JSON.stringify(want) &&
     JSON.stringify(marked) === JSON.stringify(v.first) &&
     pick === Boolean(v.pick) &&
     primaries.length === (v.first.length ? v.first.length : usual.length) &&
-    linuxMain.includes('AppImage')
+    linuxMain.includes('AppImage') &&
+    selected === tab &&
+    commands.includes(
+      `${tool} ${tab === 'Windows' ? '.\\' : ''}${offered.split('/').pop()}`,
+    )
   if (!ok) failed++
   console.log(
-    `${ok ? 'ok  ' : 'FAIL'} ${v.name}: ${titles.join(' | ')}${marked.length ? ` (marked: ${marked.join(', ')})` : ''}`,
+    `${ok ? 'ok  ' : 'FAIL'} ${v.name}: ${titles.join(' | ')}${marked.length ? ` (marked: ${marked.join(', ')})` : ''}; checks: ${selected}`,
   )
   await page.close()
 }
