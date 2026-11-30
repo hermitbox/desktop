@@ -287,3 +287,9 @@ jobs:
             exit 0
           fi
           sh scripts/github-release.sh "$version"
+      - name: The winget manifest of this version
+        env:
+          WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -1)
+          sh scripts/winget-update.sh "$version"
