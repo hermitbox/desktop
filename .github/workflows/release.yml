@@ -35,38 +35,3 @@ jobs:
           VERSION: ${{ inputs.version }}
           COMMIT: ${{ inputs.commit }}
         run: sh scripts/github-release.sh "$VERSION" "$COMMIT"
-
-  probe-page:
-    name: Run the page's check commands (${{ matrix.tab }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-24.04, tab: linux-x86_64, file: Hermitbox-0.1.3-x86_64.AppImage }
-          - { os: macos-15, tab: macos-aarch64, file: Hermitbox-0.1.3-aarch64.dmg }
-          - { os: macos-15, tab: macos-x86_64, file: Hermitbox-0.1.3-x86_64.dmg }
-          - { os: windows-2025, tab: windows-x86_64, file: Hermitbox-0.1.3-x86_64-setup.exe }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Download the file
-        shell: bash
-        run: mkdir w && cd w && curl -fsSLO "https://dl.hbx.sh/desktop/0.1.3/${{ matrix.file }}"
-      - name: Each block as the page shows it (sh)
-        if: runner.os != 'Windows'
-        working-directory: w
-        shell: bash
-        run: |
-          awk -v RS= '{ print > ("block" NR ".sh") }' "../probe-check/${{ matrix.tab }}.txt"
-          for b in block*.sh; do echo "=== $b"; cat "$b"; echo "---"; if bash -e "$b"; then echo "=== $b exit 0"; else echo "=== $b exit $?"; fi; done
-      - name: Each block as the page shows it (PowerShell)
-        if: runner.os == 'Windows'
-        working-directory: w
-        shell: pwsh
-        run: |
-          $blocks = (Get-Content -Raw "..\probe-check\${{ matrix.tab }}.txt") -split "(\r?\n){2,}" | Where-Object { $_.Trim() }
-          $i = 0
-          foreach ($b in $blocks) { $i++; "=== block $i"; $b; "---"; $global:LASTEXITCODE = 0; Invoke-Expression $b; "=== block $i exit $LASTEXITCODE" }

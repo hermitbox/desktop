@@ -1,7 +1,0 @@
-shasum -a 512 Hermitbox-0.1.3-x86_64.dmg
-
-for n in Hermitbox-0.1.3-x86_64.dmg.statement Hermitbox-0.1.3-x86_64.dmg.statement.sig desktop-release.pem; do curl -fsSLO "https://dl.hbx.sh/desktop/0.1.3/$n"; done
-brew install openssl@3
-"$(brew --prefix openssl@3)/bin/openssl" pkeyutl -verify -pubin -inkey desktop-release.pem -rawin -in Hermitbox-0.1.3-x86_64.dmg.statement -sigfile Hermitbox-0.1.3-x86_64.dmg.statement.sig
-
-[ "$(tail -n 1 Hermitbox-0.1.3-x86_64.dmg.statement)" = "$(shasum -a 512 Hermitbox-0.1.3-x86_64.dmg | cut -d' ' -f1)" ] && echo "the statement names this file"

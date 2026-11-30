@@ -1,8 +1,0 @@
-sha512sum Hermitbox-0.1.3-x86_64.AppImage
-
-for n in Hermitbox-0.1.3-x86_64.AppImage.statement Hermitbox-0.1.3-x86_64.AppImage.statement.sig desktop-release.pem; do curl -fsSLO "https://dl.hbx.sh/desktop/0.1.3/$n"; done
-openssl pkeyutl -verify -pubin -inkey desktop-release.pem -rawin -in Hermitbox-0.1.3-x86_64.AppImage.statement -sigfile Hermitbox-0.1.3-x86_64.AppImage.statement.sig
-
-docker run --rm -v "$PWD:/w" -w /w alpine:3.22 sh -c 'apk add -q openssl && openssl pkeyutl -verify -pubin -inkey desktop-release.pem -rawin -in Hermitbox-0.1.3-x86_64.AppImage.statement -sigfile Hermitbox-0.1.3-x86_64.AppImage.statement.sig'
-
-[ "$(tail -n 1 Hermitbox-0.1.3-x86_64.AppImage.statement)" = "$(sha512sum Hermitbox-0.1.3-x86_64.AppImage | cut -d' ' -f1)" ] && echo "the statement names this file"
