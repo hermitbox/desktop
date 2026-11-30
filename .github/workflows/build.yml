@@ -2,10 +2,11 @@ name: Build
 
 # Every build of Hermitbox Desktop, on every platform it ships for, made and tested the same way:
 # the window's checks once, then on each runner the Rust tests, the app's packages (self-signed
-# where the platform signs), and the self-test: the packaged app installs the hermitbox release pins.json
-# names through its own Linux layer, creates a sandbox, types in its shell, opens a preview and connects Claude
-# Code. GitHub's Apple-silicon runners have no virtualisation, so the arm64 Mac build is built and
-# unit-tested and its self-test runs on the Intel runner's x86_64 build. A push to main publishes
+# where the platform signs), and the self-test: the packaged app installs the hermitbox release
+# pins.json names through its own Linux layer, creates a sandbox, types in its shell, opens a
+# preview and connects Claude Code (on Linux, as an ordinary user and again as root). GitHub's
+# Apple-silicon runners have no virtualisation, so the arm64 Mac build is built and unit-tested and
+# its self-test runs on the Intel runner's x86_64 build. A push to main publishes
 # the packages to dl.hbx.sh.
 on:
   push:
@@ -202,6 +203,15 @@ jobs:
           app=$(ls dist/*.AppImage)
           chmod +x "$app"
           APPIMAGE_EXTRACT_AND_RUN=1 "$app" --self-test "$RUNNER_TEMP/self-test.json" --agent claude-code
+      - name: Self-test as root (Linux, the AppImage)
+        if: matrix.selftest && runner.os == 'Linux'
+        run: |
+          # install.sh's root preset, whose CLI is in /usr/local/bin. The user's hermitbox from the
+          # step before holds the API's port, so it stops first.
+          ~/.local/bin/hermitbox down
+          app=$(ls dist/*.AppImage)
+          sudo env "PATH=$PATH" HOME=/root APPIMAGE_EXTRACT_AND_RUN=1 \
+            "$app" --self-test "$RUNNER_TEMP/self-test-root.json" --agent claude-code
       - name: Self-test (macOS, the app in the disk image)
         if: matrix.selftest && runner.os == 'macOS'
         run: |
@@ -231,11 +241,16 @@ jobs:
             [ -f "$d/hermitbox-up.log" ] && { echo "== $d/hermitbox-up.log"; tail -80 "$d/hermitbox-up.log"; }
           done
           cp "$RUNNER_TEMP/self-test.json" "self-test-${{ matrix.name }}.json" 2>/dev/null || true
+          if [ -f "$RUNNER_TEMP/self-test-root.json" ]; then
+            echo "== as root"; cat "$RUNNER_TEMP/self-test-root.json"
+            sudo tail -80 /root/.local/share/dev.hermitbox.desktop/hermitbox-up.log 2>/dev/null || true
+            cp "$RUNNER_TEMP/self-test-root.json" "self-test-${{ matrix.name }}-root.json"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && matrix.selftest
         with:
           name: self-test-${{ matrix.name }}
-          path: self-test-${{ matrix.name }}.json
+          path: self-test-${{ matrix.name }}*.json
           if-no-files-found: ignore
 
   publish:
