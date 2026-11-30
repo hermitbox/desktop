@@ -163,10 +163,38 @@ pub(crate) fn detect_windows_exe(exe: &Path) -> Result<InstallTarget, UpdateErro
     Ok(InstallTarget::WindowsExe(clean))
 }
 
-/// Installs the already-verified package at `staged` into `target` and schedules the updated app
-/// to restart once this process exits.
+/// The SHA-512 of the file at `path`, as lowercase hex.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
+fn digest_of(path: &Path) -> std::io::Result<String> {
+    use sha2::{Digest, Sha512};
+    let mut hasher = Sha512::new();
+    std::io::copy(&mut std::fs::File::open(path)?, &mut hasher)?;
+    Ok(hex::encode(hasher.finalize()))
+}
+
+/// Refuses the staged file unless it still has the digest that was verified against the signed
+/// statement, right before it is handed to the platform's tool.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
+fn recheck(staged: &Path, sha512: &str) -> Result<(), UpdateError> {
+    let got = digest_of(staged).map_err(|source| UpdateError::Io {
+        what: format!("reading {}", staged.display()),
+        source,
+    })?;
+    if got != sha512 {
+        return Err(UpdateError::Install(format!(
+            "{} changed after it was verified (SHA-512 {got}, verified {sha512})",
+            staged.display()
+        )));
+    }
+    Ok(())
+}
+
+/// Installs the already-verified package at `staged`, whose verified SHA-512 is `sha512`, into
+/// `target` and schedules the updated app to restart once this process exits. The bytes installed
+/// are checked against `sha512` again, so a file changed after verification is never installed.
 pub fn install_and_restart(
     staged: &Path,
+    sha512: &str,
     target: &InstallTarget,
     data_dir: &Path,
     relaunch_args: &[String],
@@ -175,25 +203,30 @@ pub fn install_and_restart(
         #[cfg(target_os = "linux")]
         InstallTarget::AppImage(path) => {
             let _ = data_dir;
-            replace_appimage(staged, path)?;
+            replace_appimage(staged, sha512, path)?;
             spawn_appimage_restart(std::process::id(), path, relaunch_args)
         }
         #[cfg(target_os = "macos")]
         InstallTarget::MacApp(bundle) => {
+            recheck(staged, sha512)?;
             let old_bundle = replace_macos_bundle(staged, bundle, data_dir)?;
             spawn_macos_restart(std::process::id(), &old_bundle, bundle, relaunch_args)
         }
         #[cfg(target_os = "windows")]
-        InstallTarget::WindowsExe(exe) => spawn_windows_install_and_restart(
-            std::process::id(),
-            staged,
-            exe,
-            data_dir,
-            relaunch_args,
-        ),
+        InstallTarget::WindowsExe(exe) => {
+            recheck(staged, sha512)?;
+            spawn_windows_install_and_restart(
+                std::process::id(),
+                staged,
+                sha512,
+                exe,
+                data_dir,
+                relaunch_args,
+            )
+        }
         #[allow(unreachable_patterns)]
         _ => {
-            let _ = (staged, data_dir, relaunch_args);
+            let _ = (staged, sha512, data_dir, relaunch_args);
             Err(UpdateError::UnsupportedInstall(format!(
                 "install target {target:?} does not match {}",
                 std::env::consts::OS
@@ -202,8 +235,10 @@ pub fn install_and_restart(
     }
 }
 
+/// Copies the staged AppImage beside `target`, hashing exactly the bytes it writes, and renames it
+/// over `target` only when they are the verified `sha512`.
 #[cfg(target_os = "linux")]
-fn replace_appimage(staged: &Path, target: &Path) -> Result<(), UpdateError> {
+fn replace_appimage(staged: &Path, sha512: &str, target: &Path) -> Result<(), UpdateError> {
     use std::fs::{OpenOptions, Permissions};
     use std::os::unix::fs::PermissionsExt;
 
@@ -230,23 +265,44 @@ fn replace_appimage(staged: &Path, target: &Path) -> Result<(), UpdateError> {
         next_nonce()
     ));
 
-    let write_res = (|| -> std::io::Result<()> {
+    let write_res = (|| -> std::io::Result<String> {
+        use sha2::{Digest, Sha512};
+        use std::io::{Read, Write};
         let mut src = std::fs::File::open(staged)?;
         let mut dst = OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&sibling)?;
-        std::io::copy(&mut src, &mut dst)?;
+        let mut hasher = Sha512::new();
+        let mut buf = vec![0u8; 1 << 20];
+        loop {
+            let n = src.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buf[..n]);
+            dst.write_all(&buf[..n])?;
+        }
         dst.sync_all()?;
         std::fs::set_permissions(&sibling, Permissions::from_mode(0o755))?;
-        Ok(())
+        Ok(hex::encode(hasher.finalize()))
     })();
-    if let Err(source) = write_res {
+    let written = match write_res {
+        Ok(digest) => digest,
+        Err(source) => {
+            let _ = std::fs::remove_file(&sibling);
+            return Err(UpdateError::Io {
+                what: format!("staging update beside {}", target.display()),
+                source,
+            });
+        }
+    };
+    if written != sha512 {
         let _ = std::fs::remove_file(&sibling);
-        return Err(UpdateError::Io {
-            what: format!("staging update beside {}", target.display()),
-            source,
-        });
+        return Err(UpdateError::Install(format!(
+            "{} changed after it was verified (SHA-512 {written}, verified {sha512})",
+            staged.display()
+        )));
     }
 
     if let Err(source) = std::fs::rename(&sibling, target) {
@@ -524,6 +580,7 @@ pub(crate) fn encode_powershell_command(script: &str) -> String {
 fn spawn_windows_install_and_restart(
     wait_pid: u32,
     staged_installer: &Path,
+    sha512: &str,
     exe: &Path,
     data_dir: &Path,
     relaunch_args: &[String],
@@ -559,11 +616,15 @@ $ErrorActionPreference = 'Stop'
 try {
   Wait-Process -Id ([int]$env:HB_UPD_PID) -Timeout 30 -ErrorAction SilentlyContinue
   Start-Sleep -Milliseconds 300
+  # The installer runs only with the digest verified against the signed statement.
+  $got = (Get-FileHash -Algorithm SHA512 -LiteralPath $env:HB_UPD_INSTALLER).Hash.ToLowerInvariant()
+  if ($got -ne $env:HB_UPD_SHA512) {
+    throw "the installer changed after it was verified (SHA-512 $got)"
+  }
   $p = Start-Process -FilePath $env:HB_UPD_INSTALLER -ArgumentList '/S' -Wait -PassThru
   if ($p.ExitCode -ne 0) {
     throw "NSIS installer exited $($p.ExitCode)"
   }
-  Remove-Item -LiteralPath $env:HB_UPD_INSTALLER -Force -ErrorAction SilentlyContinue
   $argsList = @()
   if ($env:HB_UPD_ARGS_JSON) {
     $parsed = $env:HB_UPD_ARGS_JSON | ConvertFrom-Json
@@ -583,6 +644,8 @@ try {
 } catch {
   $_ | Out-String | Out-File -LiteralPath $env:HB_UPD_LOG -Encoding utf8
   exit 1
+} finally {
+  Remove-Item -LiteralPath $env:HB_UPD_INSTALLER -Force -ErrorAction SilentlyContinue
 }
 "#;
     let encoded = encode_powershell_command(script);
@@ -609,6 +672,7 @@ try {
         ])
         .env("HB_UPD_PID", wait_pid.to_string())
         .env("HB_UPD_INSTALLER", &installer)
+        .env("HB_UPD_SHA512", sha512)
         .env("HB_UPD_EXE", exe)
         .env("HB_UPD_LOG", &log_path)
         .env("HB_UPD_ARGS_JSON", &args_json)
@@ -704,7 +768,8 @@ mod tests {
         )
         .unwrap();
 
-        replace_appimage(&staged, &target).unwrap();
+        let sha = digest_of(&staged).unwrap();
+        replace_appimage(&staged, &sha, &target).unwrap();
         assert!(!staged.exists(), "staged file should be cleaned up");
         let mode = std::fs::metadata(&target).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o755);
@@ -726,6 +791,37 @@ mod tests {
             std::thread::sleep(Duration::from_millis(25));
         }
         assert_eq!(std::fs::read_to_string(&marker).unwrap(), "ok|clean");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_appimage_changed_after_verification_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("Hermitbox.AppImage");
+        let staged = dir.path().join("staged.AppImage");
+        std::fs::write(&target, b"old").unwrap();
+        std::fs::write(&staged, b"verified").unwrap();
+        let verified = digest_of(&staged).unwrap();
+        std::fs::write(&staged, b"swapped").unwrap();
+        let err = replace_appimage(&staged, &verified, &target).unwrap_err();
+        assert!(matches!(err, UpdateError::Install(_)), "{err}");
+        assert_eq!(std::fs::read(&target).unwrap(), b"old");
+        let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().collect();
+        assert_eq!(left.len(), 2, "no copy is left beside the AppImage");
+    }
+
+    #[test]
+    fn recheck_refuses_a_file_changed_after_verification() {
+        let dir = tempfile::tempdir().unwrap();
+        let staged = dir.path().join("Hermitbox.pkg");
+        std::fs::write(&staged, b"verified").unwrap();
+        let verified = digest_of(&staged).unwrap();
+        assert!(recheck(&staged, &verified).is_ok());
+        std::fs::write(&staged, b"swapped").unwrap();
+        assert!(matches!(
+            recheck(&staged, &verified),
+            Err(UpdateError::Install(_))
+        ));
     }
 
     #[cfg(target_os = "macos")]

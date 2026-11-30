@@ -28,6 +28,14 @@ const MAX_STATEMENT_BYTES: usize = 4 * 1024;
 const MAX_SIGNATURE_BYTES: usize = 16 * 1024;
 const MAX_PACKAGE_BYTES: u64 = 512 * 1024 * 1024;
 
+/// How long one read (the response's headers or the next piece of its body) may stall.
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
+/// The whole of a small request: the feed, a statement, a signature.
+const SMALL_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+/// The whole of the package download: 80 MB at about 25 kB/s, so a slow link finishes and a
+/// trickling server cannot hold the updater open.
+const PACKAGE_TIMEOUT: Duration = Duration::from_secs(60 * 60);
+
 static STAGE_NONCE: AtomicU64 = AtomicU64::new(1);
 
 /// Where the updater reads its feed, which public key it trusts, and which version is running.
@@ -228,9 +236,15 @@ fn package_extension(target: &str) -> &'static str {
 }
 
 fn http_client() -> Result<reqwest::Client, UpdateError> {
+    http_client_with(READ_TIMEOUT)
+}
+
+/// A client that follows no redirect and gives up on a connection, or on any one read, that stalls.
+fn http_client_with(read_timeout: Duration) -> Result<reqwest::Client, UpdateError> {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(15))
+        .read_timeout(read_timeout)
         .build()
         .map_err(|source| UpdateError::Http {
             url: FEED_URL.into(),
@@ -244,7 +258,7 @@ async fn get_bounded(
     max_bytes: usize,
     no_cache: bool,
 ) -> Result<Vec<u8>, UpdateError> {
-    let mut req = client.get(url.as_str());
+    let mut req = client.get(url.as_str()).timeout(SMALL_REQUEST_TIMEOUT);
     if no_cache {
         req = req.header(reqwest::header::CACHE_CONTROL, "no-cache");
     }
@@ -348,6 +362,7 @@ async fn stream_to_partial(
 
     let response = client
         .get(pkg_url.as_str())
+        .timeout(PACKAGE_TIMEOUT)
         .send()
         .await
         .map_err(|source| UpdateError::Http {
@@ -503,6 +518,7 @@ pub async fn download_and_verify(
         what: format!("creating {}", stage_dir.display()),
         source: e,
     })?;
+    remove_stale_packages(stage_dir);
     let pid = std::process::id();
     let nonce = STAGE_NONCE.fetch_add(1, Ordering::Relaxed);
     let partial = stage_dir.join(format!("download-{pid}-{nonce}.part"));
@@ -566,6 +582,43 @@ pub async fn download_and_verify(
     })
 }
 
+/// Packages and partial downloads an earlier run left in `stage_dir` (it stopped before
+/// installing, or crashed). The caller holds the app's one update lock, so none is in use.
+fn remove_stale_packages(stage_dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(stage_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let is_file = entry.file_type().is_ok_and(|t| t.is_file());
+        if is_file && (name.starts_with("download-") || name.starts_with("Hermitbox-")) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// Installs a verified package, removing it from the stage when installing fails, so a refused or
+/// failed install leaves nothing behind.
+fn install_verified(
+    verified: &VerifiedPackage,
+    target: &install::InstallTarget,
+    data_dir: &Path,
+    relaunch_args: &[String],
+) -> Result<(), UpdateError> {
+    let result = install::install_and_restart(
+        &verified.path,
+        &verified.sha512,
+        target,
+        data_dir,
+        relaunch_args,
+    );
+    if result.is_err() {
+        let _ = std::fs::remove_file(&verified.path);
+    }
+    result
+}
+
 /// Checks the install target, downloads and verifies the update, installs it, and schedules a
 /// restart once the caller exits.
 pub async fn apply(
@@ -580,7 +633,7 @@ pub async fn apply(
         "install",
         format!("Installing Hermitbox {}", verified.version),
     ));
-    install::install_and_restart(&verified.path, &install_target, data_dir, relaunch_args)?;
+    install_verified(&verified, &install_target, data_dir, relaunch_args)?;
     report(UpdateProgress::new(
         "restart",
         format!("Restarting into Hermitbox {}", verified.version),
@@ -940,6 +993,85 @@ mod tests {
         })
         .await;
         assert!(matches!(err, UpdateError::OriginRefused { .. }), "{err}");
+    }
+
+    /// A server that accepts the connection, reads the request and sends `head` (maybe nothing),
+    /// then never sends another byte.
+    async fn stalling_server(head: &'static [u8]) -> (String, tokio::task::JoinHandle<()>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let handle = tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 4096];
+                    let _ = sock.read(&mut buf).await;
+                    let _ = sock.write_all(head).await;
+                    tokio::time::sleep(Duration::from_secs(3600)).await;
+                    drop(sock);
+                });
+            }
+        });
+        (base, handle)
+    }
+
+    #[tokio::test]
+    async fn a_server_that_stalls_is_given_up_on() {
+        let client = http_client_with(Duration::from_millis(300)).unwrap();
+        for head in [
+            &b""[..],
+            &b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\npartial"[..],
+        ] {
+            let (base, handle) = stalling_server(head).await;
+            let url = url::Url::parse(&format!("{base}/downloads.json")).unwrap();
+            let started = std::time::Instant::now();
+            let err = get_bounded(&client, &url, MAX_MANIFEST_BYTES, false)
+                .await
+                .unwrap_err();
+            assert!(matches!(err, UpdateError::Http { .. }), "{err}");
+            assert!(started.elapsed() < Duration::from_secs(5), "{err}");
+            handle.abort();
+        }
+    }
+
+    #[test]
+    fn a_failed_install_removes_the_staged_package() {
+        let dir = tempfile::tempdir().unwrap();
+        let staged = dir.path().join("Hermitbox-9.9.9-pkg");
+        std::fs::write(&staged, b"package").unwrap();
+        let verified = VerifiedPackage {
+            version: "9.9.9".into(),
+            target: "t".into(),
+            path: staged.clone(),
+            sha512: hex::encode(Sha512::digest(b"package")),
+            bytes: 7,
+        };
+        // A target that is not this platform's kind, or a directory where the AppImage should be:
+        // installing refuses either way.
+        let target = if cfg!(target_os = "linux") {
+            install::InstallTarget::AppImage(dir.path().to_path_buf())
+        } else {
+            install::InstallTarget::AppImage(dir.path().join("none"))
+        };
+        assert!(install_verified(&verified, &target, dir.path(), &[]).is_err());
+        assert!(!staged.exists(), "the staged package must be removed");
+    }
+
+    #[test]
+    fn stale_packages_from_an_earlier_run_are_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["download-1-1.part", "Hermitbox-0.2.0-t-1-1.AppImage"] {
+            std::fs::write(dir.path().join(name), b"x").unwrap();
+        }
+        std::fs::write(dir.path().join("install.log"), b"kept").unwrap();
+        remove_stale_packages(dir.path());
+        let left: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        assert_eq!(left, ["install.log"]);
     }
 
     #[tokio::test]
