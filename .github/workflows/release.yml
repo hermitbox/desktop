@@ -35,3 +35,25 @@ jobs:
           VERSION: ${{ inputs.version }}
           COMMIT: ${{ inputs.commit }}
         run: sh scripts/github-release.sh "$VERSION" "$COMMIT"
+
+  probe:
+    name: Probe root readiness
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Install and start hermitbox as root, then create a sandbox every 10 s
+        run: |
+          curl -fsSL -o install.sh https://github.com/hermitbox/hermitbox/releases/download/v0.2.5/install.sh
+          sudo env HERMITBOX_NO_UP=1 sh install.sh > /dev/null
+          start=$(date +%s)
+          sudo env HOME=/root /usr/local/bin/hermitbox up > up.json 2> up.err || { tail -20 up.err; exit 1; }
+          echo "up returned after $(( $(date +%s) - start )) s"
+          f=$(for p in /root/.config/hermitbox/client.json "$HOME/.config/hermitbox/client.json"; do sudo test -f "$p" && echo "$p" && break; done)
+          echo "credentials: $f"
+          url=$(sudo jq -r .url "$f"); key=$(sudo jq -r .key "$f")
+          for i in $(seq 1 24); do
+            code=$(curl -s -o r.json -w '%{http_code}' -X POST "$url/v1/sandboxes" -H "authorization: Bearer $key" -H 'content-type: application/json' -d "{\"name\":\"probe-$i\"}")
+            echo "+$(( $(date +%s) - start )) s: $code $(head -c 220 r.json)"
+            case "$code" in 2*) break ;; esac
+            sleep 10
+          done
