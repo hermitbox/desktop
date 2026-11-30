@@ -7,7 +7,7 @@ import { extname, join } from 'node:path'
 import { chromium } from '../../../ui/node_modules/playwright/index.mjs'
 
 const root = new URL('../public/', import.meta.url).pathname
-const list = readFileSync(process.argv[2], 'utf8')
+let list = readFileSync(process.argv[2], 'utf8')
 const types = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -133,6 +133,26 @@ for (const v of visitors) {
   if (!ok) failed++
   console.log(
     `${ok ? 'ok  ' : 'FAIL'} ${v.name}: ${titles.join(' | ')}${marked.length ? ` (marked: ${marked.join(', ')})` : ''}; checks: ${selected}`,
+  )
+  await page.close()
+}
+// A release published without the signing key: its digests only, so the check shows the
+// checksum step alone and no statement.
+{
+  const signed = JSON.parse(list)
+  list = JSON.stringify({
+    ...signed,
+    files: signed.files.map(({ statement, signature, ...f }) => f),
+  })
+  const page = await browser.newPage()
+  await page.goto(url)
+  await page.locator('#check-panel pre').first().waitFor()
+  const steps = await page.locator('#check-panel pre').count()
+  const statement = await page.locator('#signed').isVisible()
+  const ok = steps === 1 && !statement
+  if (!ok) failed++
+  console.log(
+    `${ok ? 'ok  ' : 'FAIL'} Unsigned release: ${steps} step(s), statement ${statement ? 'shown' : 'not shown'}`,
   )
   await page.close()
 }

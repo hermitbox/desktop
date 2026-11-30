@@ -198,7 +198,11 @@
       }
       panel.setAttribute('aria-labelledby', `tab-${prefix}`)
       const name = f.url.split('/').pop()
-      const steps = COMMANDS[prefix.split('-')[0]](name, base)
+      // A release published without the signing key has digests alone: its checksum step only.
+      const steps = COMMANDS[prefix.split('-')[0]](name, base).slice(
+        0,
+        f.statement && f.signature ? undefined : 1,
+      )
       panel.replaceChildren(
         ...steps.flatMap(([title, lines, note, more]) => [
           el('h3', { class: 'h3' }, title),
@@ -243,6 +247,9 @@
       next.focus()
       next.click()
     })
+    document.getElementById('signed').hidden = !shown.some(
+      ([, f]) => f.statement && f.signature,
+    )
     document.getElementById('check').hidden = false
     show(shown.find(([p]) => p === mine) ?? shown[0])
   }
