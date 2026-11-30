@@ -150,8 +150,22 @@ impl Layer {
     }
 }
 
-/// The command each layer runs for `hermitbox` (the user preset installs it here).
-pub const HERMITBOX: &str = "\"$HOME/.local/bin/hermitbox\"";
+/// Where install.sh puts the CLI (its `destination`): the root preset in /usr/local/bin, every
+/// other user's in ~/.local/bin.
+pub const ROOT_CLI: &str = "/usr/local/bin/hermitbox";
+pub const USER_CLI: &str = ".local/bin/hermitbox";
+
+/// The command each layer's shell runs for `hermitbox`: install.sh's choice, made the same way.
+pub const HERMITBOX: &str = "\"$(if [ \"$(id -u)\" = 0 ]; then echo /usr/local/bin/hermitbox; else echo \"$HOME/.local/bin/hermitbox\"; fi)\"";
+
+/// The CLI's path for a user, as install.sh chooses it.
+pub fn cli_path(root: bool, home: &str) -> String {
+    if root {
+        ROOT_CLI.into()
+    } else {
+        format!("{home}/{USER_CLI}")
+    }
+}
 
 /// Runs `script` and returns its standard output, or the failure with what it printed.
 pub async fn run(layer: &Layer, what: &str, script: &str) -> Result<String, HostError> {
@@ -356,6 +370,27 @@ pub async fn doctor(layer: &Layer) -> Result<serde_json::Value, HostError> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_cli_is_where_install_sh_puts_it() {
+        assert_eq!(super::cli_path(true, "/root"), "/usr/local/bin/hermitbox");
+        assert_eq!(
+            super::cli_path(false, "/home/a"),
+            "/home/a/.local/bin/hermitbox"
+        );
+        let pick = |uid: &str| {
+            let script = super::HERMITBOX.replace("$(id -u)", uid);
+            let out = std::process::Command::new("sh")
+                .arg("-c")
+                .arg(format!("printf %s {script}"))
+                .env("HOME", "/home/a")
+                .output()
+                .unwrap();
+            String::from_utf8(out.stdout).unwrap()
+        };
+        assert_eq!(pick("0"), super::cli_path(true, "/home/a"));
+        assert_eq!(pick("1000"), super::cli_path(false, "/home/a"));
+    }
+
     use super::*;
 
     #[test]
