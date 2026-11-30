@@ -40,8 +40,8 @@
     try {
       for await (const sample of box.top({ follow: true, signal: abort.signal })) {
         const m = sample.metrics as Record<string, number> | null
-        // The sample's own `at` is ISO 8601; the outer one is Postgres's text ("… 17:42:15.79+00").
-        const at = typeof (m as { at?: unknown } | null)?.at === 'string' ? (m as unknown as { at: string }).at : sample.at?.replace(' ', 'T').replace(/([+-]\d\d)$/, '$1:00')
+        // The node's own sample time when it sent one, else when control observed it; both ISO 8601.
+        const at = typeof (m as { at?: unknown } | null)?.at === 'string' ? (m as unknown as { at: string }).at : sample.at
         const t = at ? Date.parse(at) / 1000 : Number.NaN
         if (!m || Number.isNaN(t)) continue
         note = ''

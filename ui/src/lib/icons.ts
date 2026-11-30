@@ -27,7 +27,7 @@ export const LOGO = `<svg viewBox="0 0 79 12" height="24" width="158" shape-rend
 
 /** The install surface's exact words (design system, Agent install: "Exact words"). The prompt's
  * label is shown; its copy button copies AGENT_PROMPT, the canonical text, verbatim from
- * hermitbox/hermitbox docs/agents.md ("Ask your agent", at 4d488d7). dl.hbx.sh's page takes both
+ * hermitbox/hermitbox docs/get-started/agents.md ("Ask your agent", at v0.2.5). dl.hbx.sh's page takes both
  * from here (infra/dl/build.mjs). */
 export const INSTALL_LINE = 'curl -fsSL https://hbx.sh | sh'
 export const COPY_PROMPT = 'Install Hermitbox and set it up for me'
@@ -37,8 +37,9 @@ Then add \`hermitbox mcp\` to your MCP settings by its absolute path (~/.local/b
 It reads the credentials the installer saved, so never copy a key into a config file or this chat.
 For anything else, follow https://docs.hermitbox.dev/llms.txt.
 Prove it works: create a sandbox, run \`echo hello\` in it, show me the output, then delete it.`
-/** Where each agent's own steps are (hermitbox/hermitbox docs/agents.md's headings). */
-export const AGENT_DOCS = 'https://docs.hermitbox.dev/agents/'
-/** docs/agents.md's Cursor link: the installed path, which Cursor expands from `${userHome}`. */
+/** Where each agent's own steps are (hermitbox/hermitbox docs/get-started/agents.md's headings): the
+ * unversioned path, which answers with the newest release's page. */
+export const AGENT_DOCS = 'https://docs.hermitbox.dev/get-started/agents/'
+/** docs/get-started/agents.md's Cursor link: the installed path, which Cursor expands from `${userHome}`. */
 export const CURSOR_LINK =
   'cursor://anysphere.cursor-deeplink/mcp/install?name=hermitbox&config=eyJjb21tYW5kIjoiJHt1c2VySG9tZX0vLmxvY2FsL2Jpbi9oZXJtaXRib3giLCJhcmdzIjpbIm1jcCJdfQ=='
