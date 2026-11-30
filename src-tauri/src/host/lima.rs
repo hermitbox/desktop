@@ -150,7 +150,7 @@ impl Lima {
                 INSTANCE,
                 "sh",
                 "-c",
-                "exec \"$HOME/.local/bin/hermitbox\" mcp",
+                &format!("exec {} mcp", super::HERMITBOX),
             ]
             .map(String::from)
             .to_vec(),
