@@ -87,6 +87,8 @@ if (
 await page.screenshot({ path: `${out}/agents.png` })
 await page.getByRole('tab', { name: 'This machine' }).click()
 await expect('no /dev/kvm')
+await expect('Up to date with dl.hbx.sh.')
+await expect('Check for updates')
 await page.screenshot({ path: `${out}/machine.png` })
 await browser.close()
 server.close()

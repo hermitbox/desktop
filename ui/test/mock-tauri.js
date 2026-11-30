@@ -185,6 +185,15 @@
               vm: { on: false, reason: 'no /dev/kvm', action: 'enable KVM' },
             },
           }
+        case 'update_check':
+          return { kind: 'up-to-date', current: '0.1.0' }
+        case 'update_install':
+          return {
+            version: '0.1.1',
+            target: 'linux-x86_64-appimage',
+            sha512: '0'.repeat(128),
+            bytes: 1024,
+          }
         default:
           throw new Error(`unmocked ${cmd}`)
       }

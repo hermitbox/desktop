@@ -32,10 +32,15 @@ base64 = "0.22"
 dirs = "6"
 thiserror = "2"
 url = "2"
+semver = "1.0.28"
+ml-dsa = { version = "=0.1.2", default-features = false, features = ["pkcs8"] }
+spki = { version = "=0.8.1", default-features = false, features = ["pem"] }
 tokio-tungstenite = { version = "0.27", default-features = false, features = ["connect", "handshake"] }
 
 [dev-dependencies]
 tempfile = "3"
+ml-dsa = { version = "=0.1.2", default-features = false, features = ["pkcs8", "alloc"] }
+tokio = { version = "1", features = ["net"] }
 
 [profile.release]
 codegen-units = 1

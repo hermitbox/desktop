@@ -1,8 +1,9 @@
 <script lang="ts">
   /** What this machine can do, as `hermitbox doctor --json` says: each tier on or off, why, and
-   * what would turn it on. Shown as hermitbox reports it, never guessed. */
+   * what would turn it on. Shown as hermitbox reports it, never guessed. Also shows this desktop
+   * app's version and update state from dl.hbx.sh, with no new settings. */
   import { onMount } from 'svelte'
-  import { app } from '../lib/app.svelte'
+  import { app, checkUpdates, installUpdate } from '../lib/app.svelte'
   import { hostDoctor } from '../lib/bridge'
 
   let doctor = $state<Record<string, unknown> | null>(null)
@@ -25,6 +26,8 @@
       return { name: String(name), on, why: String(v.reason ?? v.evidence ?? v.because ?? ''), action: String(v.action ?? v.enable ?? '') }
     })
   })
+  const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`
+  const busy = $derived(app.update.phase === 'installing' || app.update.phase === 'restarting')
 </script>
 
 <section class="wrap">
@@ -34,6 +37,56 @@
     {app.info?.layer === 'native' ? 'hermitbox runs on this Linux machine as your own user.' : app.info?.layer === 'lima' ? 'hermitbox runs in a Linux VM the app made with Lima.' : 'hermitbox runs in the app’s own WSL2 distribution.'}
     Ready in {(app.readyMs / 1000).toFixed(1)} s this launch.
   </p>
+
+  <div class="hb-card">
+    <div class="hb-card__bar">
+      <span class="hb-card__title">Hermitbox Desktop {app.info?.app ?? ''}</span>
+      <div class="hb-row">
+        {#if app.update.status?.kind === 'available'}
+          <button class="hb-btn hb-btn--primary hb-btn--sm" disabled={busy} aria-busy={busy} onclick={() => void installUpdate()}>
+            {busy ? (app.update.progress?.detail ?? 'Updating…') : `Update to ${app.update.status.version} and restart`}
+          </button>
+        {/if}
+        <button class="hb-btn hb-btn--secondary hb-btn--sm" disabled={app.update.phase !== 'idle'} aria-busy={app.update.phase === 'checking'} onclick={() => void checkUpdates(false)}>
+          {app.update.phase === 'checking' ? 'Checking…' : 'Check for updates'}
+        </button>
+      </div>
+    </div>
+    <div class="hb-card__body update-body">
+      {#if app.update.phase === 'restarting'}
+        <p class="muted" style="margin:0">Update verified and installed. Restarting Hermitbox…</p>
+      {:else if app.update.phase === 'installing' && app.update.progress}
+        <p class="mono" style="margin:0;font-size:13px">
+          {app.update.progress.detail}
+          {#if app.update.progress.done != null && app.update.progress.total}
+            · {mb(app.update.progress.done)} of {mb(app.update.progress.total)}
+          {/if}
+        </p>
+        {#if app.update.progress.done != null && app.update.progress.total}
+          <div class="hb-meter"><i style:width="{Math.min(100, (100 * app.update.progress.done) / app.update.progress.total)}%"></i></div>
+        {/if}
+      {:else if app.update.status?.kind === 'available'}
+        <p class="muted" style="margin:0">
+          Version <span class="mono">{app.update.status.version}</span> is on dl.hbx.sh ({mb(app.update.status.bytes)}).
+          Its SHA-512 and ML-DSA-65 statement are checked before anything installs.
+        </p>
+      {:else if app.update.status?.kind === 'manual'}
+        <p class="muted" style="margin:0">
+          Version <span class="mono">{app.update.status.version}</span> is on dl.hbx.sh. {app.update.status.reason}
+        </p>
+      {:else if app.update.status?.kind === 'up-to-date'}
+        <p class="muted" style="margin:0">Up to date with dl.hbx.sh.</p>
+      {:else}
+        <p class="muted" style="margin:0">Checks dl.hbx.sh automatically on launch.</p>
+      {/if}
+      {#if app.update.error}
+        <div class="hb-banner hb-banner--danger" role="alert">
+          <div><b>Update refused.</b> <code class="hb-code-inline">{app.update.error}</code></div>
+        </div>
+      {/if}
+    </div>
+  </div>
+
   {#if error}<div class="hb-banner hb-banner--danger"><b>hermitbox doctor did not answer.</b> <code class="hb-code-inline">{error}</code></div>{/if}
   {#if rows.length}
     <div class="hb-table-wrap">
@@ -53,4 +106,5 @@
 
 <style>
   .wrap { max-width: 980px; margin: 0 auto; padding: 32px 24px 64px; display: grid; gap: 16px; }
+  .update-body { display: grid; gap: 10px; }
 </style>

@@ -190,6 +190,9 @@ jobs:
           name: app-${{ matrix.name }}
           path: dist/*
           if-no-files-found: error
+      - name: Updater (refused checks, install and restart)
+        shell: bash
+        run: bun scripts/test-updater.ts "${{ matrix.name }}" dist
       - name: An agent to connect (Claude Code)
         if: matrix.selftest
         run: npm install -g "@anthropic-ai/claude-code@${{ env.CLAUDE_CODE_VERSION }}"

@@ -105,6 +105,35 @@ export type AgentRow = {
   state: 'connected' | 'found' | 'not-found' | 'needs-remote'
   how: string
 }
+export type UpdateStatus =
+  | { kind: 'up-to-date'; current: string }
+  | {
+      kind: 'available'
+      current: string
+      version: string
+      target: string
+      bytes: number
+    }
+  | {
+      kind: 'manual'
+      current: string
+      version: string
+      target: string
+      url: string
+      reason: string
+    }
+export type UpdateProgress = {
+  step: string
+  detail: string
+  done?: number | null
+  total?: number | null
+}
+export type AppliedUpdate = {
+  version: string
+  target: string
+  sha512: string
+  bytes: number
+}
 
 export const hostInfo = () => invoke<HostInfo>('host_info')
 export async function hostStart(onProgress: (p: Progress) => void) {
@@ -129,6 +158,12 @@ export const mcpServer = () =>
   )
 export const openPreview = (url: string, title: string) =>
   invoke<void>('open_preview', { url, title })
+export const updateCheck = () => invoke<UpdateStatus>('update_check')
+export async function updateInstall(onProgress: (p: UpdateProgress) => void) {
+  const channel = new Channel<UpdateProgress>()
+  channel.onmessage = onProgress
+  return invoke<AppliedUpdate>('update_install', { onProgress: channel })
+}
 
 /** The SDK, talking to this machine's hermitbox through Rust. */
 export const client = (url: string) =>

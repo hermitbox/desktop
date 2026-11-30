@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use tokio::process::Command;
 
 /// Variables an AppImage sets for its own libraries; a child must not inherit them.
-const APPIMAGE_ONLY: &[&str] = &[
+pub(crate) const APPIMAGE_ONLY: &[&str] = &[
     "LD_LIBRARY_PATH",
     "LD_PRELOAD",
     "PYTHONHOME",
