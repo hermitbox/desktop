@@ -150,9 +150,11 @@ mod tests {
     use ml_dsa::{Keypair, Seed, SigningKey};
     use spki::EncodePublicKey;
 
-    const REAL_STATEMENT: &[u8] = include_bytes!("fixtures/0.1.3-appimage.statement");
-    const REAL_SIG: &[u8] = include_bytes!("fixtures/0.1.3-appimage.statement.sig");
+    // Inline LF bytes rather than include_bytes! of a text file so Windows git autocrlf never
+    // turns LF into CRLF and breaks the signature over the published 0.1.3 statement.
     const REAL_SHA512: &str = "22af28676102603c8e12fb0beed54c1363bb7bc1551dac6df9cd3f40256b0cc0c35880c5b4d92a91b9ee6131e3303e56047d4fa2189fa5750f59b45ced5d5cd8";
+    const REAL_STATEMENT: &[u8] = b"hermitbox-desktop release\n0.1.3\nlinux-x86_64-appimage\n22af28676102603c8e12fb0beed54c1363bb7bc1551dac6df9cd3f40256b0cc0c35880c5b4d92a91b9ee6131e3303e56047d4fa2189fa5750f59b45ced5d5cd8\n";
+    const REAL_SIG: &[u8] = include_bytes!("fixtures/0.1.3-appimage.statement.sig");
 
     #[test]
     fn committed_release_key_verifies_real_published_statement() {
