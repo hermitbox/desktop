@@ -149,7 +149,17 @@ jobs:
           rm -rf target/release/bundle
           extra=()
           [ -f tauri.sign.json ] && extra=(--config tauri.sign.json)
-          ../ui/node_modules/.bin/tauri build --bundles ${{ matrix.bundles }} "${extra[@]}"
+          build() { ../ui/node_modules/.bin/tauri build --bundles ${{ matrix.bundles }} "${extra[@]}"; }
+          # The bundler downloads its tools from GitHub's releases while packaging. A download that
+          # failed has stopped a build (hash mismatch) and once made an AppImage whose launcher was an
+          # error page. Once more with its tool cache cleared, then a failure fails the job.
+          intact() { [ "$RUNNER_OS" != Linux ] || sh ../scripts/check-appimage.sh target/release/bundle/appimage/*.AppImage; }
+          if ! { build && intact; }; then
+            echo "::warning::Packaging failed or made a broken AppImage; once more with the bundler's tool cache cleared"
+            rm -rf "$HOME/.cache/tauri" "$HOME/Library/Caches/tauri" "${LOCALAPPDATA:-/nonexistent}/tauri" target/release/bundle
+            build
+            intact
+          fi
       - name: Collect the packages
         shell: bash
         run: |
