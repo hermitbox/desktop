@@ -150,6 +150,14 @@ jobs:
           extra=()
           [ -f tauri.sign.json ] && extra=(--config tauri.sign.json)
           ../ui/node_modules/.bin/tauri build --bundles ${{ matrix.bundles }} "${extra[@]}"
+          # The bundler downloads the AppImage's launcher and hooks from GitHub and packs whatever
+          # answered; an error page once made an AppImage that could not start. Once more with its
+          # tool cache cleared, then the check fails the job.
+          if [ "$RUNNER_OS" = Linux ] && ! sh ../scripts/check-appimage.sh target/release/bundle/appimage/*.AppImage; then
+            rm -rf "$HOME/.cache/tauri" target/release/bundle
+            ../ui/node_modules/.bin/tauri build --bundles ${{ matrix.bundles }} "${extra[@]}"
+            sh ../scripts/check-appimage.sh target/release/bundle/appimage/*.AppImage
+          fi
       - name: Collect the packages
         shell: bash
         run: |
