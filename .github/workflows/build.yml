@@ -220,12 +220,13 @@ jobs:
         if: matrix.selftest && runner.os == 'Linux'
         run: |
           # install.sh's root preset, whose CLI is in /usr/local/bin. The user's hermitbox from the
-          # step before holds the API's port, so it stops first. Without sudo's SUDO_* variables, as
-          # for someone logged in as root: with them, the installer saves the credentials for the
-          # user who ran sudo, and root's own CLI (the agent's MCP server) finds none.
+          # step before holds the API's port, so it stops first. In an environment of root's own, as
+          # for someone logged in as root: sudo's SUDO_* variables make the installer save the
+          # credentials for the user who ran sudo, and this user's XDG directories point root's CLI
+          # at a directory root does not own. PATH is kept for Claude Code.
           ~/.local/bin/hermitbox down
           app=$(ls dist/*.AppImage)
-          sudo env -u SUDO_UID -u SUDO_GID -u SUDO_USER -u SUDO_COMMAND "PATH=$PATH" HOME=/root \
+          sudo env -i HOME=/root USER=root LOGNAME=root SHELL=/bin/bash LANG=C.UTF-8 "PATH=$PATH" \
             APPIMAGE_EXTRACT_AND_RUN=1 "$app" --self-test "$RUNNER_TEMP/self-test-root.json" --agent claude-code
       - name: Self-test (macOS, the app in the disk image)
         if: matrix.selftest && runner.os == 'macOS'
