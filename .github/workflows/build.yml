@@ -220,11 +220,13 @@ jobs:
         if: matrix.selftest && runner.os == 'Linux'
         run: |
           # install.sh's root preset, whose CLI is in /usr/local/bin. The user's hermitbox from the
-          # step before holds the API's port, so it stops first.
+          # step before holds the API's port, so it stops first. Without sudo's SUDO_* variables, as
+          # for someone logged in as root: with them, the installer saves the credentials for the
+          # user who ran sudo, and root's own CLI (the agent's MCP server) finds none.
           ~/.local/bin/hermitbox down
           app=$(ls dist/*.AppImage)
-          sudo env "PATH=$PATH" HOME=/root APPIMAGE_EXTRACT_AND_RUN=1 \
-            "$app" --self-test "$RUNNER_TEMP/self-test-root.json" --agent claude-code
+          sudo env -u SUDO_UID -u SUDO_GID -u SUDO_USER -u SUDO_COMMAND "PATH=$PATH" HOME=/root \
+            APPIMAGE_EXTRACT_AND_RUN=1 "$app" --self-test "$RUNNER_TEMP/self-test-root.json" --agent claude-code
       - name: Self-test (macOS, the app in the disk image)
         if: matrix.selftest && runner.os == 'macOS'
         run: |
