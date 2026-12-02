@@ -109,7 +109,7 @@
             os: 'linux',
             arch: 'x86_64',
             layer: 'native',
-            hermitbox: '0.2.7',
+            hermitbox: '0.2.8',
             app: '0.1.0',
           }
         case 'host_start':

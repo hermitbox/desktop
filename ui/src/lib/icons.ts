@@ -27,7 +27,7 @@ export const LOGO = `<svg viewBox="0 0 79 12" height="24" width="158" shape-rend
 
 /** The install surface's exact words (design system, Agent install: "Exact words"). The prompt's
  * label is shown; its copy button copies AGENT_PROMPT, the canonical text, verbatim from
- * hermitbox/hermitbox docs/get-started/agents.md ("Ask your agent", at v0.2.7). dl.hbx.sh's page takes both
+ * hermitbox/hermitbox docs/get-started/agents.md ("Ask your agent", at v0.2.8). dl.hbx.sh's page takes both
  * from here (infra/dl/build.mjs). */
 export const INSTALL_LINE = 'curl -fsSL https://hbx.sh | sh'
 export const COPY_PROMPT = 'Install Hermitbox and set it up for me'
