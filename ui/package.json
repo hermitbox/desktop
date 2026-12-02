@@ -1,7 +1,7 @@
 {
   "name": "hermitbox-desktop-ui",
   "private": true,
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
   "license": "AGPL-3.0-only",
   "scripts": {
@@ -14,7 +14,7 @@
     "@tauri-apps/api": "2.13.0",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
-    "hermitbox": "https://github.com/hermitbox/hermitbox/releases/download/v0.2.7/hermitbox-0.2.7.tgz",
+    "hermitbox": "https://github.com/hermitbox/hermitbox/releases/download/v0.2.8/hermitbox-0.2.8.tgz",
     "uplot": "1.6.32"
   },
   "devDependencies": {
