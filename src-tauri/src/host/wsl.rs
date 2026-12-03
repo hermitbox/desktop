@@ -236,7 +236,9 @@ impl Wsl {
             // must not ask for another one (`failed`).
             Verdict::Ready => Ok(()),
             Verdict::Restart => {
-                if asked.is_none() {
+                // Read again: the record the enabling just wrote keeps the steps it took, which
+                // tell a change that didn't take after the restart (`DidNotTake`).
+                if self.asked().is_none() {
                     self.ask_restart(vec![], &facts);
                 }
                 Err(HostError::Blocked(restart()))
