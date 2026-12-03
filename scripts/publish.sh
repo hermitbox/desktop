@@ -84,22 +84,26 @@ for r in self-test-*.json; do
   tests=$(printf '%s' "$tests" | jq --arg n "${r#self-test-}" --slurpfile v "$r" \
     '. + {($n | rtrimstr(".json")): {ok: $v[0].ok, launchToShellMs: $v[0].launchToShellMs, totalMs: $v[0].totalMs}}')
 done
-put SHA512SUMS SHA512SUMS
-[ -f "$root/keys/desktop-release.pem" ] && put "$root/keys/desktop-release.pem" desktop-release.pem
-jq -n --arg v "$version" --arg c "${GITHUB_SHA:-}" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson f "$files" --argjson s "$tests" \
-  '{version: $v, commit: $c, publishedAt: $t, files: $f, selfTests: $s}' > downloads.json
 dl_tmp=$(mktemp)
 dl_code=$(curl -sS --retry 3 -o "$dl_tmp" -w '%{http_code}' "$base/desktop/downloads.json")
 current=""
 if [ "$dl_code" = 200 ]; then
   current=$(jq -r '.version // empty' "$dl_tmp")
 elif [ "$dl_code" != 404 ]; then
-  echo "failed to read current downloads.json (HTTP $dl_code); refusing to overwrite" >&2
+  echo "failed to read current downloads.json (HTTP $dl_code); refusing to publish" >&2
   rm -f "$dl_tmp"
   exit 1
 fi
 rm -f "$dl_tmp"
+replace_feed=1
 if [ -n "$current" ] && [ "$(bun -e 'console.log(Bun.semver.order(process.argv[1], process.argv[2]))' "$version" "$current")" = "-1" ]; then
+  replace_feed=0
+fi
+put SHA512SUMS SHA512SUMS
+[ -f "$root/keys/desktop-release.pem" ] && put "$root/keys/desktop-release.pem" desktop-release.pem
+jq -n --arg v "$version" --arg c "${GITHUB_SHA:-}" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson f "$files" --argjson s "$tests" \
+  '{version: $v, commit: $c, publishedAt: $t, files: $f, selfTests: $s}' > downloads.json
+if [ "$replace_feed" = 0 ]; then
   echo "Published version $current is newer than $version; keeping downloads.json."
   exit 0
 fi
