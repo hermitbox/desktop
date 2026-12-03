@@ -1,35 +1,86 @@
 name: Build
 
-# Every build of Hermitbox Desktop, on every platform it ships for, made and tested the same way:
-# the window's checks once, then on each runner the Rust tests, the app's packages (self-signed
-# where the platform signs), and the self-test: the packaged app installs the hermitbox release
-# pins.json names through its own Linux layer, creates a sandbox, types in its shell, opens a
-# preview and connects Claude Code (on Linux, as an ordinary user and again as root). GitHub's
-# Apple-silicon runners have no virtualisation, so the arm64 Mac build is built and unit-tested
-# and its self-test runs on the Intel runner's x86_64 build. A push to main publishes the packages
-# to dl.hbx.sh.
+# Quick checks on pull requests (window checks + Rust format, lint and tests on Linux, macOS arm64
+# and Windows without packaging or self-testing); full 4-OS packaging, signature checks, updater
+# tests and self-tests on main, v* tags and workflow_dispatch. Full fat LTO is reserved for version
+# releases (raising src-tauri/Cargo.toml) and v* tags; non-release main builds compile with
+# CARGO_PROFILE_RELEASE_LTO=false and CODEGEN_UNITS=16. Rust compilation caches through sccache
+# over R2 (https://cache.hbx.sh/sccache/desktop) rather than GitHub's 10 GB cache.
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
+    types: [opened, synchronize, reopened, closed]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A new push waits for the running build rather than cancelling it: a self-test on macOS takes
-# about 25 minutes, and a cancelled one tells nothing.
+# Pull requests cancel stale runs on synchronize and close. Release commits on main (modifying
+# src-tauri/Cargo.toml) and v* tags get unique non-cancellable groups so a release never stops;
+# non-release pushes to main cancel superseded non-release runs.
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: false
+  group: >-
+    build-${{
+    github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) ||
+    (startsWith(github.ref, 'refs/tags/v') && format('tag-{0}', github.ref_name)) ||
+    (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      contains(github.event.head_commit.modified, 'src-tauri/Cargo.toml') &&
+      format('release-{0}', github.sha)) ||
+    (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'push-main') ||
+    github.ref }}
+  cancel-in-progress: >-
+    ${{ github.event_name == 'pull_request' ||
+    (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      !contains(github.event.head_commit.modified, 'src-tauri/Cargo.toml')) }}
 
 env:
   CARGO_TERM_COLOR: always
   CLAUDE_CODE_VERSION: 2.1.332
 
 jobs:
+  changes:
+    name: Build mode
+    if: github.event_name != 'pull_request' || github.event.action != 'closed'
+    runs-on: ubuntu-slim
+    outputs:
+      package: ${{ steps.mode.outputs.package }}
+      release: ${{ steps.mode.outputs.release }}
+      platforms: ${{ steps.mode.outputs.platforms }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Choose quick PR check, main packaging, or full-LTO release
+        id: mode
+        run: |
+          package=false
+          release=false
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            package=true
+            platforms='[{"name":"linux-x64","os":"ubuntu-24.04","bundles":"appimage,deb,rpm","selftest":true},{"name":"macos-arm64","os":"macos-15","bundles":"app,dmg","selftest":false},{"name":"macos-x64","os":"macos-15-intel","bundles":"app,dmg","selftest":true},{"name":"windows-x64","os":"windows-2025","bundles":"nsis","selftest":true}]'
+          else
+            platforms='[{"name":"linux-x64","os":"ubuntu-24.04","bundles":"appimage,deb,rpm","selftest":false},{"name":"macos-arm64","os":"macos-15","bundles":"app,dmg","selftest":false},{"name":"windows-x64","os":"windows-2025","bundles":"nsis","selftest":false}]'
+          fi
+          case "$GITHUB_REF" in
+            refs/tags/v*) release=true ;;
+            refs/heads/main)
+              if [ "$GITHUB_EVENT_NAME" = push ]; then
+                cur=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -1)
+                prev=$({ git show HEAD^1:src-tauri/Cargo.toml 2>/dev/null || true; } | sed -n 's/^version = "\(.*\)"$/\1/p' | head -1)
+                if [ -n "$cur" ] && [ "$cur" != "$prev" ]; then
+                  release=true
+                fi
+              fi
+              ;;
+          esac
+          printf 'package=%s\nrelease=%s\nplatforms=%s\n' "$package" "$release" "$platforms" | tee -a "$GITHUB_OUTPUT"
+
   window:
     name: Window
+    if: github.event_name != 'pull_request' || github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -75,28 +126,20 @@ jobs:
 
   app:
     name: App (${{ matrix.name }})
+    needs: changes
+    if: >-
+      !cancelled() &&
+      (github.event_name != 'pull_request' || github.event.action != 'closed')
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: linux-x64
-            os: ubuntu-24.04
-            bundles: appimage,deb,rpm
-            selftest: true
-          - name: macos-arm64
-            os: macos-15
-            bundles: app,dmg
-            selftest: false
-          - name: macos-x64
-            os: macos-15-intel
-            bundles: app,dmg
-            selftest: true
-          - name: windows-x64
-            os: windows-2025
-            bundles: nsis
-            selftest: true
+        include: ${{ fromJSON(needs.changes.outputs.platforms) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
+    permissions:
+      contents: read
+      # GitHub's OIDC token authenticates main's writes to R2 sccache at cache.hbx.sh.
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,19 +150,71 @@ jobs:
       - name: Linux build packages
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf rpm
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y -qq \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf rpm
       - name: Rust toolchain
         shell: bash
         run: rustup show active-toolchain || rustup toolchain install
+      - name: Install sccache
+        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        with:
+          tool: sccache@0.18.0
+      - name: Install mold on Linux
+        if: runner.os == 'Linux'
+        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        with:
+          tool: mold@3.0.0
+      - name: Configure R2 sccache and fast CI profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint="https://cache.hbx.sh/sccache/desktop"
+          mode="READ_ONLY"
+          token=""
+          if [ "$GITHUB_REPOSITORY" = "hermitbox/desktop" ] && \
+             [ "$GITHUB_REF" = "refs/heads/main" ] && \
+             { [ "$GITHUB_EVENT_NAME" = "push" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ "$GITHUB_EVENT_NAME" = "schedule" ]; } && \
+             [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+            sep='?'; case "$ACTIONS_ID_TOKEN_REQUEST_URL" in *\?*) sep='&' ;; esac
+            if oidc=$(curl -fsS --retry 2 --max-time 15 \
+                -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+                "${ACTIONS_ID_TOKEN_REQUEST_URL}${sep}audience=https%3A%2F%2Fcache.hbx.sh" | jq -er '.value' 2>/dev/null); then
+              if token=$(curl -fsS --retry 2 --max-time 15 -X POST \
+                  -H "Authorization: Bearer $oidc" \
+                  -H "User-Agent: hermitbox-desktop-ci/1.0 (+https://github.com/hermitbox/desktop)" \
+                  "https://cache.hbx.sh/token" | jq -er '.token' 2>/dev/null); then
+                printf '::add-mask::%s\n' "$token"
+                mode="READ_WRITE"
+              fi
+            fi
+          fi
+          {
+            echo "RUSTC_WRAPPER=sccache"
+            echo "SCCACHE_WEBDAV_ENDPOINT=$endpoint"
+            echo "SCCACHE_WEBDAV_RW_MODE=$mode"
+            echo "SCCACHE_IDLE_TIMEOUT=0"
+            echo "CARGO_INCREMENTAL=0"
+            echo "CARGO_PROFILE_DEV_DEBUG=0"
+            echo "CARGO_PROFILE_TEST_DEBUG=0"
+          } >> "$GITHUB_ENV"
+          if [ -n "$token" ]; then
+            echo "SCCACHE_WEBDAV_TOKEN=$token" >> "$GITHUB_ENV"
+          fi
+          if [ "$RUNNER_OS" = "Linux" ] && command -v mold >/dev/null && command -v clang >/dev/null; then
+            echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=clang" >> "$GITHUB_ENV"
+            echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=mold" >> "$GITHUB_ENV"
+          fi
+          sccache --start-server || true
+          echo "sccache endpoint=$endpoint mode=$mode"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            src-tauri/target
-          key: cargo-${{ matrix.name }}-${{ hashFiles('src-tauri/Cargo.lock', 'rust-toolchain.toml') }}
-          restore-keys: cargo-${{ matrix.name }}-
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-registry-${{ matrix.name }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: cargo-registry-${{ matrix.name }}-
       - run: bun install --frozen-lockfile
         working-directory: ui
       - name: Rust format, lints and tests
@@ -131,7 +226,7 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
       - name: Self-signed code-signing certificate (Windows)
-        if: runner.os == 'Windows'
+        if: needs.changes.outputs.package == 'true' && runner.os == 'Windows'
         shell: pwsh
         run: |
           # A new self-signed certificate each build: Windows trusts none, and the download page
@@ -143,17 +238,22 @@ jobs:
           @{ bundle = @{ windows = @{ signCommand = @{ cmd = 'pwsh'; args = @('-NoProfile', '-File', $script, '%1') } } } } |
             ConvertTo-Json -Depth 6 | Out-File -Encoding utf8NoBOM src-tauri/tauri.sign.json
       - name: Package
+        if: needs.changes.outputs.package == 'true'
         shell: bash
         working-directory: src-tauri
+        env:
+          FULL_RELEASE: ${{ needs.changes.outputs.release }}
         run: |
-          # The cache restores target/, older versions' packages included; only this build's go out.
           rm -rf target/release/bundle
+          # Non-release main builds disable fat LTO so packaging finishes quickly; version releases
+          # and v* tags keep Cargo.toml's lto=true and codegen-units=1.
+          if [ "$FULL_RELEASE" != true ]; then
+            export CARGO_PROFILE_RELEASE_LTO=false
+            export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+          fi
           extra=()
           [ -f tauri.sign.json ] && extra=(--config tauri.sign.json)
           build() { ../ui/node_modules/.bin/tauri build --bundles ${{ matrix.bundles }} "${extra[@]}"; }
-          # The bundler downloads its tools from GitHub's releases while packaging. A download that
-          # failed has stopped a build (hash mismatch) and once made an AppImage whose launcher was an
-          # error page. Once more with its tool cache cleared, then a failure fails the job.
           intact() { [ "$RUNNER_OS" != Linux ] || sh ../scripts/check-appimage.sh target/release/bundle/appimage/*.AppImage; }
           if ! { build && intact; }; then
             echo "::warning::Packaging failed or made a broken AppImage; once more with the bundler's tool cache cleared"
@@ -161,7 +261,12 @@ jobs:
             build
             intact
           fi
+      - name: Report sccache stats
+        if: always()
+        shell: bash
+        run: sccache --show-stats || true
       - name: Collect the packages
+        if: needs.changes.outputs.package == 'true'
         shell: bash
         run: |
           mkdir -p dist
@@ -173,6 +278,7 @@ jobs:
           esac
           ls -la dist
       - name: Check the signatures
+        if: needs.changes.outputs.package == 'true'
         shell: bash
         run: |
           case "${{ matrix.name }}" in
@@ -182,12 +288,9 @@ jobs:
             *) echo "Linux packages carry no platform signature; dl.hbx.sh lists their SHA-512" ;;
           esac
       - name: Check the signatures (Windows)
-        if: runner.os == 'Windows'
+        if: needs.changes.outputs.package == 'true' && runner.os == 'Windows'
         shell: pwsh
         run: |
-          # Signed by the build's own certificate, which Windows doesn't trust: Status reads
-          # UnknownError, and the signer must be ours.
-          # The installer here; the app it installs is checked once installed, in the self-test step.
           $files = @(Get-ChildItem -Path dist -Filter *.exe)
           $bad = 0
           foreach ($f in $files) {
@@ -197,46 +300,42 @@ jobs:
           }
           if ($bad) { throw "$bad file(s) are not signed by the build's certificate" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.changes.outputs.package == 'true'
         with:
           name: app-${{ matrix.name }}
           path: dist/*
           if-no-files-found: error
       - name: Updater (refused checks, install and restart)
+        if: needs.changes.outputs.package == 'true'
         shell: bash
         run: bun scripts/test-updater.ts "${{ matrix.name }}" dist
       - name: An agent to connect (Claude Code)
-        if: matrix.selftest
+        if: needs.changes.outputs.package == 'true' && matrix.selftest
         run: npm install -g "@anthropic-ai/claude-code@${{ env.CLAUDE_CODE_VERSION }}"
       - name: Self-test (Linux, the AppImage)
-        if: matrix.selftest && runner.os == 'Linux'
+        if: needs.changes.outputs.package == 'true' && matrix.selftest && runner.os == 'Linux'
         run: |
-          # Ubuntu's default for a user with a private group: a group-writable ~/.local.
           umask 002
           mkdir -p ~/.local && chmod 775 ~/.local
           app=$(ls dist/*.AppImage)
           chmod +x "$app"
           APPIMAGE_EXTRACT_AND_RUN=1 "$app" --self-test "$RUNNER_TEMP/self-test.json" --agent claude-code
       - name: Self-test as root (Linux, the AppImage)
-        if: matrix.selftest && runner.os == 'Linux'
+        if: needs.changes.outputs.package == 'true' && matrix.selftest && runner.os == 'Linux'
         run: |
-          # install.sh's root preset, whose CLI is in /usr/local/bin. The user's hermitbox from the
-          # step before holds the API's port, so it stops first. In an environment of root's own, as
-          # for someone logged in as root: sudo's SUDO_* variables make the installer save the
-          # credentials for the user who ran sudo, and this user's XDG directories point root's CLI
-          # at a directory root does not own. PATH is kept for Claude Code.
           ~/.local/bin/hermitbox down
           app=$(ls dist/*.AppImage)
           sudo env -i HOME=/root USER=root LOGNAME=root SHELL=/bin/bash LANG=C.UTF-8 "PATH=$PATH" \
             APPIMAGE_EXTRACT_AND_RUN=1 "$app" --self-test "$RUNNER_TEMP/self-test-root.json" --agent claude-code
       - name: Self-test (macOS, the app in the disk image)
-        if: matrix.selftest && runner.os == 'macOS'
+        if: needs.changes.outputs.package == 'true' && matrix.selftest && runner.os == 'macOS'
         run: |
           hdiutil attach -nobrowse -mountpoint /Volumes/Hermitbox dist/*.dmg
           cp -R /Volumes/Hermitbox/Hermitbox.app "$RUNNER_TEMP/"
           hdiutil detach /Volumes/Hermitbox
           "$RUNNER_TEMP/Hermitbox.app/Contents/MacOS/hermitbox-desktop" --self-test "$RUNNER_TEMP/self-test.json" --agent claude-code
       - name: Self-test (Windows, the installed app)
-        if: matrix.selftest && runner.os == 'Windows'
+        if: needs.changes.outputs.package == 'true' && matrix.selftest && runner.os == 'Windows'
         shell: pwsh
         run: |
           $installer = Get-ChildItem dist/*.exe | Select-Object -First 1
@@ -249,7 +348,7 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList '--self-test', "$env:RUNNER_TEMP\self-test.json", '--agent', 'claude-code' -Wait -PassThru
           exit $p.ExitCode
       - name: The self-test's report
-        if: always() && matrix.selftest
+        if: always() && needs.changes.outputs.package == 'true' && matrix.selftest
         shell: bash
         run: |
           cat "$RUNNER_TEMP/self-test.json" || true
@@ -263,7 +362,7 @@ jobs:
             cp "$RUNNER_TEMP/self-test-root.json" "self-test-${{ matrix.name }}-root.json"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always() && matrix.selftest
+        if: always() && needs.changes.outputs.package == 'true' && matrix.selftest
         with:
           name: self-test-${{ matrix.name }}
           path: self-test-${{ matrix.name }}*.json
@@ -297,7 +396,6 @@ jobs:
         env:
           DESKTOP_SIGNING_KEY: ${{ secrets.HERMITBOXD_RELEASE_KEY }}
         run: |
-          # sign-statement.ts derives the public half from the secret and refuses one that differs.
           if [ -n "$DESKTOP_SIGNING_KEY" ]; then bun scripts/sign-statement.ts public; else echo "No signing key: packages publish with their SHA-512 alone"; fi
       - name: Upload, then point downloads.json at this version
         env:
@@ -311,8 +409,6 @@ jobs:
         run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -1)
           built=$(curl -fsSL https://dl.hbx.sh/desktop/downloads.json | jq -r .commit)
-          # A release on an older commit whose workflows differ from this one's needs workflows: write,
-          # which this token never has; that one is made by hand with scripts/github-release.sh.
           if [ "$built" != "$GITHUB_SHA" ] && ! gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::warning::v$version was built from $built, not this commit; make its GitHub release with scripts/github-release.sh $version $built as an identity with workflow rights"
             exit 0
