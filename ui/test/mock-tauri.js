@@ -23,6 +23,8 @@
       createdAt: '2026-11-28T09:00:00Z',
     },
   ]
+  // The smoke test changes the list under the window, as another client would.
+  window.__sandboxes = sandboxes
   const enc = (s) => btoa(unescape(encodeURIComponent(s)))
   function send(channel, messages) {
     const cb = callbacks.get(channel.id)

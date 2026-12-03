@@ -73,6 +73,14 @@ const after = await frames()
 if (!before.length) errors.push('no beach drew on the sandboxes page')
 if (before.some((f, i) => f !== after[i]))
   errors.push('a beach kept moving with nothing changing')
+// A sandbox deleted elsewhere: its crab leaves and washes away before the beach holds still.
+await page.evaluate(() => window.__sandboxes.splice(1, 1))
+await page.waitForTimeout(2500 + 8000)
+const held = await page.$$eval('.scene[data-crabs]', (s) =>
+  s.map((e) => e.dataset.crabs),
+)
+if (!held.includes('1'))
+  errors.push(`a deleted crab stayed on the beach: ${JSON.stringify(held)}`)
 await page.getByRole('tab', { name: 'Live' }).click()
 await expect('cores')
 await page.screenshot({ path: `${out}/live.png` })

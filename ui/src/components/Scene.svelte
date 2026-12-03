@@ -5,12 +5,14 @@
    * Calm by default: the engine is always made `still` (it never starts its own loop) and crabs
    * never wander. The app draws a settled frame, and moves only while something changed: when a
    * sandbox appears, goes or changes state, the beach plays for `SETTLE_MS` at the engine's own 24
-   * frames a second, then holds still. With reduced motion asked for, it settles out of sight and
-   * draws only the end. */
+   * frames a second, and on until no crab is still arriving or leaving (at most `LONGEST_MS`), then
+   * holds still. With reduced motion asked for, it settles out of sight and draws only the end.
+   * `data-crabs` on the beach says how many crabs it held still with. */
   import { onDestroy, onMount } from 'svelte'
 
   type Crab = { name: string; state: string; data?: unknown }
   type SceneApi = {
+    crabs: { mode?: string }[]
     sync: (l: Crab[]) => void
     step: (dt: number) => void
     draw: () => void
@@ -23,19 +25,31 @@
   let frame = 0
   let observer: ResizeObserver | undefined
   let until = 0
+  let last = 0
   let shown = ''
 
-  /** How long the beach moves after a change, and the engine's own frame time. */
+  /** How long the beach moves after a change, the most it moves while crabs are still on their
+   * way (a deleted crab's leave and wash take about 4 s), and the engine's own frame time. */
   const SETTLE_MS = 2200
+  const LONGEST_MS = 8000
   const FRAME_S = 1 / 24
+  /** The engine's modes in which a crab is still on its way in or out. */
+  const ON_THE_WAY = new Set(['drop', 'walk', 'move', 'leave', 'wash', 'flee', 'snap'])
+
+  const moving = () => scene?.crabs.some((c) => ON_THE_WAY.has(c.mode ?? '')) ?? false
+
+  function held() {
+    if (scene) el.dataset.crabs = String(scene.crabs.length)
+  }
 
   const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
   /** The engine's time, advanced without drawing: how a change ends, with nothing on screen moving. */
   function settle(ms: number) {
     if (!scene) return
-    for (let t = 0; t < ms / 1000; t += FRAME_S) scene.step(FRAME_S)
+    for (let t = 0; t < LONGEST_MS / 1000 && (t < ms / 1000 || moving()); t += FRAME_S) scene.step(FRAME_S)
     scene.draw()
+    held()
   }
 
   /** Plays the beach for `SETTLE_MS`, then stops on a still frame. */
@@ -43,16 +57,18 @@
     if (!scene) return
     if (reduced()) return settle(SETTLE_MS)
     until = performance.now() + SETTLE_MS
+    last = performance.now() + LONGEST_MS
     if (frame) return
-    let last = performance.now()
+    let drawn = performance.now()
     const tick = (now: number) => {
       if (!scene) return
-      if (now - last >= FRAME_S * 1000) {
-        scene.step(Math.min(0.1, (now - last) / 1000))
+      if (now - drawn >= FRAME_S * 1000) {
+        scene.step(Math.min(0.1, (now - drawn) / 1000))
         scene.draw()
-        last = now
+        drawn = now
       }
-      frame = now < until ? requestAnimationFrame(tick) : 0
+      frame = now < until || (now < last && moving()) ? requestAnimationFrame(tick) : 0
+      if (!frame) held()
     }
     frame = requestAnimationFrame(tick)
   }
