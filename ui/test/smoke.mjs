@@ -126,7 +126,9 @@ const full = await page.$$eval('.scene[data-crabs]', (s) =>
   s.map((e) => e.dataset.crabs),
 )
 if (!full.includes('6'))
-  errors.push(`sandboxes found no room after crabs left: ${JSON.stringify(full)}`)
+  errors.push(
+    `sandboxes found no room after crabs left: ${JSON.stringify(full)}`,
+  )
 // Frames stop for longer than the beach plays (a minimised window) while crabs come and go:
 // they finish out of sight when frames come back.
 await page.evaluate(() => {
@@ -144,7 +146,9 @@ const back = await page.$$eval('.scene[data-crabs]', (s) =>
 )
 const kept = await page.evaluate(() => String(window.__kept.length))
 if (!back.some(([c, w]) => c === kept && w === '0'))
-  errors.push(`crabs stopped on their way when frames paused: ${JSON.stringify(back)}`)
+  errors.push(
+    `crabs stopped on their way when frames paused: ${JSON.stringify(back)}`,
+  )
 await page.getByRole('tab', { name: 'Live' }).click()
 await expect('cores')
 await page.screenshot({ path: `${out}/live.png` })
