@@ -94,7 +94,10 @@ impl FetchError {
         match self {
             FetchError::Http { .. } | FetchError::Stalled { .. } | FetchError::Short { .. } => true,
             FetchError::Status { status, .. } => {
-                status.is_server_error() || *status == reqwest::StatusCode::TOO_MANY_REQUESTS
+                // A refused range: what was kept is gone, and the next try starts again.
+                status.is_server_error()
+                    || *status == reqwest::StatusCode::TOO_MANY_REQUESTS
+                    || *status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE
             }
             FetchError::Digest { .. } | FetchError::Io { .. } => false,
         }
@@ -187,23 +190,31 @@ pub async fn fetch_with(
             url: pin.url.clone(),
             source,
         })?;
+    // A partial that is already whole (the app stopped before checking it) needs no request.
+    let whole = size(&partial).await > 0
+        && digest_of(&partial)
+            .await
+            .unwrap_or_default()
+            .eq_ignore_ascii_case(&pin.sha256);
     let mut fruitless = 0;
-    loop {
-        let before = size(&partial).await;
-        match attempt(&client, pin, &partial, &progress, patience.stall).await {
-            Ok(()) => break,
-            Err(e) if e.transient() => {
-                fruitless = if size(&partial).await > before {
-                    0
-                } else {
-                    fruitless + 1
-                };
-                if fruitless >= patience.fruitless {
-                    return Err(e);
+    if !whole {
+        loop {
+            let before = size(&partial).await;
+            match attempt(&client, pin, &partial, &progress, patience.stall).await {
+                Ok(()) => break,
+                Err(e) if e.transient() => {
+                    fruitless = if size(&partial).await > before {
+                        0
+                    } else {
+                        fruitless + 1
+                    };
+                    if fruitless >= patience.fruitless {
+                        return Err(e);
+                    }
+                    tokio::time::sleep(patience.pause * fruitless.max(1)).await;
                 }
-                tokio::time::sleep(patience.pause * fruitless.max(1)).await;
+                Err(e) => return Err(e),
             }
-            Err(e) => return Err(e),
         }
     }
     let got = digest_of(&partial).await.unwrap_or_default();
@@ -329,6 +340,8 @@ mod tests {
         Stall(usize),
         /// Serves the file, from the requested byte when asked.
         Serve,
+        /// Refuses the requested range.
+        Unsatisfiable,
     }
 
     const BODY_LEN: usize = 3 << 20;
@@ -368,6 +381,11 @@ mod tests {
                             if let Turn::Stall(_) = turn {
                                 tokio::time::sleep(Duration::from_secs(30)).await;
                             }
+                        }
+                        Turn::Unsatisfiable => {
+                            let reply = "HTTP/1.1 416 Range Not Satisfiable\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+                            socket.write_all(reply.as_bytes()).await.unwrap();
+                            socket.flush().await.unwrap();
                         }
                         Turn::Serve => {
                             let from = from.unwrap_or(0);
@@ -432,6 +450,34 @@ mod tests {
             .unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), body());
         assert!(heads.lock().unwrap()[1].contains("range: bytes="));
+    }
+
+    #[tokio::test]
+    async fn a_refused_range_starts_again_from_the_first_byte() {
+        let (url, heads) = server(vec![Turn::Unsatisfiable, Turn::Serve]).await;
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("file");
+        std::fs::write(dest.with_extension("partial"), vec![0u8; BODY_LEN + 1]).unwrap();
+        fetch_with(&pin(url), &dest, |_, _| {}, QUICK)
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), body());
+        let heads = heads.lock().unwrap();
+        assert!(heads[0].contains("range: bytes="));
+        assert!(!heads[1].contains("range:"), "{}", heads[1]);
+    }
+
+    #[tokio::test]
+    async fn a_whole_partial_is_kept_without_a_request() {
+        let (url, heads) = server(vec![]).await;
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("file");
+        std::fs::write(dest.with_extension("partial"), body()).unwrap();
+        fetch_with(&pin(url), &dest, |_, _| {}, QUICK)
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), body());
+        assert!(heads.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
