@@ -424,6 +424,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -1)
+          if [ -f "$RUNNER_TEMP/published-commit" ]; then
+            sh scripts/github-release.sh "$version" "$(cat "$RUNNER_TEMP/published-commit")"
+            exit 0
+          fi
           built=$(curl -fsSL https://dl.hbx.sh/desktop/downloads.json | jq -r .commit)
           if [ "$built" != "$GITHUB_SHA" ] && ! gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::warning::v$version was built from $built, not this commit; make its GitHub release with scripts/github-release.sh $version $built as an identity with workflow rights"

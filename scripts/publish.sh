@@ -100,6 +100,9 @@ if [ -n "$current" ] && [ "$(bun -e 'console.log(Bun.semver.order(process.argv[1
   replace_feed=0
 fi
 put SHA512SUMS SHA512SUMS
+if [ -n "${RUNNER_TEMP:-}" ] && [ -n "${GITHUB_SHA:-}" ]; then
+  printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/published-commit"
+fi
 [ -f "$root/keys/desktop-release.pem" ] && put "$root/keys/desktop-release.pem" desktop-release.pem
 jq -n --arg v "$version" --arg c "${GITHUB_SHA:-}" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson f "$files" --argjson s "$tests" \
   '{version: $v, commit: $c, publishedAt: $t, files: $f, selfTests: $s}' > downloads.json
