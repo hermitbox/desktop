@@ -81,6 +81,24 @@ const held = await page.$$eval('.scene[data-crabs]', (s) =>
 )
 if (!held.includes('1'))
   errors.push(`a deleted crab stayed on the beach: ${JSON.stringify(held)}`)
+// A sandbox made elsewhere, asleep: its crab arrives and goes to sleep before the beach holds.
+await page.evaluate(() =>
+  window.__sandboxes.push({
+    id: 'sbx_late',
+    name: 'late',
+    state: 'sleeping',
+    isolation: 'process',
+    guarantees: {},
+    endpoints: [],
+    createdAt: '2026-11-28T08:00:00Z',
+  }),
+)
+await page.waitForTimeout(2500 + 8000)
+const waiting = await page.$$eval('.scene[data-waiting]', (s) =>
+  s.map((e) => e.dataset.waiting),
+)
+if (waiting.some((w) => w !== '0'))
+  errors.push(`a new crab held still before taking its state: ${waiting}`)
 await page.getByRole('tab', { name: 'Live' }).click()
 await expect('cores')
 await page.screenshot({ path: `${out}/live.png` })

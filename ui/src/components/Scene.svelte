@@ -7,12 +7,13 @@
    * sandbox appears, goes or changes state, the beach plays for `SETTLE_MS` at the engine's own 24
    * frames a second, and on until no crab is still arriving or leaving (at most `LONGEST_MS`), then
    * holds still. With reduced motion asked for, it settles out of sight and draws only the end.
-   * `data-crabs` on the beach says how many crabs it held still with. */
+   * `data-crabs` on the beach says how many crabs it held still with, and `data-waiting` how many
+   * had yet to take the state asked of them (none, once it has settled). */
   import { onDestroy, onMount } from 'svelte'
 
   type Crab = { name: string; state: string; data?: unknown }
   type SceneApi = {
-    crabs: { mode?: string }[]
+    crabs: { mode?: string; want?: string | null }[]
     sync: (l: Crab[]) => void
     step: (dt: number) => void
     draw: () => void
@@ -33,13 +34,16 @@
   const SETTLE_MS = 2200
   const LONGEST_MS = 8000
   const FRAME_S = 1 / 24
-  /** The engine's modes in which a crab is still on its way in or out. */
-  const ON_THE_WAY = new Set(['drop', 'walk', 'move', 'leave', 'wash', 'flee', 'snap'])
+  /** The engine's modes in which a crab is still on its way in or out; a crab with a `want` has yet
+   * to take the state asked of it. */
+  const ON_THE_WAY = new Set(['drop', 'peek', 'walk', 'move', 'leave', 'wash', 'flee', 'snap'])
 
-  const moving = () => scene?.crabs.some((c) => ON_THE_WAY.has(c.mode ?? '')) ?? false
+  const moving = () => scene?.crabs.some((c) => ON_THE_WAY.has(c.mode ?? '') || !!c.want) ?? false
 
   function held() {
-    if (scene) el.dataset.crabs = String(scene.crabs.length)
+    if (!scene) return
+    el.dataset.crabs = String(scene.crabs.length)
+    el.dataset.waiting = String(scene.crabs.filter((c) => c.want).length)
   }
 
   const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
