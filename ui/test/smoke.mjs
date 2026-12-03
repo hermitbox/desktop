@@ -63,6 +63,16 @@ const expect = async (text) => {
 await expect('review-bot')
 await expect('Sandboxes')
 await page.screenshot({ path: `${out}/sandboxes.png` })
+// Calm: once nothing changes, every beach holds still (Scene.svelte plays for 2.2 s after a change).
+const frames = () =>
+  page.$$eval('.scene canvas', (cs) => cs.map((c) => c.toDataURL()))
+await page.waitForTimeout(3000)
+const before = await frames()
+await page.waitForTimeout(1500)
+const after = await frames()
+if (!before.length) errors.push('no beach drew on the sandboxes page')
+if (before.some((f, i) => f !== after[i]))
+  errors.push('a beach kept moving with nothing changing')
 await page.getByRole('tab', { name: 'Live' }).click()
 await expect('cores')
 await page.screenshot({ path: `${out}/live.png` })
