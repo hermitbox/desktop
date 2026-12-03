@@ -38,7 +38,7 @@ jobs:
   changes:
     name: Build mode
     if: github.event_name != 'pull_request' || github.event.action != 'closed'
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-24.04
     outputs:
       package: ${{ steps.mode.outputs.package }}
       release: ${{ steps.mode.outputs.release }}
