@@ -182,6 +182,14 @@ impl Layer {
         }
     }
 
+    /// Whether hermitbox here installs from the release the app downloads (`--from-dir`).
+    pub fn takes_bundle(&self) -> bool {
+        match self {
+            Layer::Native(_) => native::takes_bundle(),
+            Layer::Lima(_) | Layer::Wsl(_) => true,
+        }
+    }
+
     /// Removes hermitbox from this layer with its sandboxes and data, and the layer itself where
     /// the app made it (the Lima VM, the WSL distribution): what was removed, and what was left
     /// with how to remove it.
@@ -354,8 +362,9 @@ pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<R
     }
     // A first `up` and every `upgrade` install the host bundle: the app downloads it with its own
     // downloader (progress, resume), and hermitbox installs from that folder. A stopped hermitbox
-    // that is already installed starts from the bundle it kept.
-    let release = if upgrading || saved.is_none() {
+    // that is already installed starts from the bundle it kept. As root on Linux, hermitbox's
+    // server preset downloads its own release.
+    let release = if (upgrading || saved.is_none()) && layer.takes_bundle() {
         let dir = release::dir(&data_of(&log));
         release::fetch(&dir, report).await?;
         let word = release::stage(layer, &dir, report).await?;

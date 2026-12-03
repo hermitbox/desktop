@@ -47,6 +47,12 @@ pub fn mcp_server() -> McpServer {
     }
 }
 
+/// Whether the app downloads hermitbox's release for it. As root, hermitbox takes its server
+/// preset, which installs more of the release than the host bundle and downloads it itself.
+pub fn takes_bundle() -> bool {
+    !is_root()
+}
+
 /// Whether this process runs as root, read from its own /proc entry's owner.
 fn is_root() -> bool {
     #[cfg(unix)]
