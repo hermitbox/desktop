@@ -383,8 +383,8 @@ jobs:
 
   publish:
     name: Publish to dl.hbx.sh
-    needs: [window, app]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [changes, window, app]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.changes.outputs.release == 'true'
     concurrency:
       group: build-publish-main
       cancel-in-progress: false
