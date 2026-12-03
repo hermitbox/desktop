@@ -6,14 +6,17 @@
    * never wander. The app draws a settled frame, and moves only while something changed: when a
    * sandbox appears, goes or changes state, the beach plays for `SETTLE_MS` at the engine's own 24
    * frames a second, and on until no crab is still arriving or leaving (at most `LONGEST_MS`), then
-   * holds still. With reduced motion asked for, it settles out of sight and draws only the end.
+   * holds still. With reduced motion asked for, or when frames stopped coming (a minimised window)
+   * while crabs were still on their way, it settles out of sight and draws only the end. The engine
+   * places at most nine crabs, and leaving ones count: once they are gone, the beach syncs again so
+   * the sandboxes that found no room get their crabs.
    * `data-crabs` on the beach says how many crabs it held still with, and `data-waiting` how many
    * had yet to take the state asked of them (none, once it has settled). */
   import { onDestroy, onMount } from 'svelte'
 
   type Crab = { name: string; state: string; data?: unknown }
   type SceneApi = {
-    crabs: { mode?: string; want?: string | null }[]
+    crabs: { name: string; mode?: string; want?: string | null }[]
     sync: (l: Crab[]) => void
     step: (dt: number) => void
     draw: () => void
@@ -54,6 +57,17 @@
     for (let t = 0; t < LONGEST_MS / 1000 && (t < ms / 1000 || moving()); t += FRAME_S) scene.step(FRAME_S)
     scene.draw()
     held()
+    fill()
+  }
+
+  /** Syncs again when a listed sandbox has no crab, and plays when that placed one. */
+  function fill() {
+    if (!scene || !list) return
+    const here = new Set(scene.crabs.map((c) => c.name))
+    if (list.every((c) => here.has(c.name))) return
+    const before = scene.crabs.length
+    scene.sync($state.snapshot(list) as Crab[])
+    if (scene.crabs.length > before) play()
   }
 
   /** Plays the beach for `SETTLE_MS`, then stops on a still frame. */
@@ -72,7 +86,9 @@
         drawn = now
       }
       frame = now < until || (now < last && moving()) ? requestAnimationFrame(tick) : 0
-      if (!frame) held()
+      // Out of time with crabs still on their way (frames stopped while the window was hidden):
+      // they finish out of sight.
+      if (!frame) settle(0)
     }
     frame = requestAnimationFrame(tick)
   }

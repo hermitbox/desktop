@@ -99,6 +99,52 @@ const waiting = await page.$$eval('.scene[data-waiting]', (s) =>
 )
 if (waiting.some((w) => w !== '0'))
   errors.push(`a new crab held still before taking its state: ${waiting}`)
+// Six sandboxes replaced by six others at once: the six leaving crabs hold six of the engine's
+// nine places, and the three that found no room arrive once they have gone.
+const replace = (word) =>
+  page.evaluate((word) => {
+    window.__kept ??= [...window.__sandboxes]
+    window.__sandboxes.splice(
+      0,
+      window.__sandboxes.length,
+      ...Array.from({ length: 6 }, (_, i) => ({
+        id: `sbx_${word}${i}`,
+        name: `${word}-${i}`,
+        state: 'running',
+        isolation: 'process',
+        guarantees: {},
+        endpoints: [],
+        createdAt: '2026-11-28T08:00:00Z',
+      })),
+    )
+  }, word)
+await replace('tide')
+await page.waitForTimeout(2500 + 8000)
+await replace('ebb')
+await page.waitForTimeout(2500 + 2 * 8000)
+const full = await page.$$eval('.scene[data-crabs]', (s) =>
+  s.map((e) => e.dataset.crabs),
+)
+if (!full.includes('6'))
+  errors.push(`sandboxes found no room after crabs left: ${JSON.stringify(full)}`)
+// Frames stop for longer than the beach plays (a minimised window) while crabs come and go:
+// they finish out of sight when frames come back.
+await page.evaluate(() => {
+  window.__raf = window.requestAnimationFrame
+  window.requestAnimationFrame = (f) =>
+    setTimeout(() => f(performance.now()), 9000)
+  window.__sandboxes.splice(0, window.__sandboxes.length, ...window.__kept)
+})
+await page.waitForTimeout(9000 + 2500 + 2000)
+await page.evaluate(() => {
+  window.requestAnimationFrame = window.__raf
+})
+const back = await page.$$eval('.scene[data-crabs]', (s) =>
+  s.map((e) => [e.dataset.crabs, e.dataset.waiting]),
+)
+const kept = await page.evaluate(() => String(window.__kept.length))
+if (!back.some(([c, w]) => c === kept && w === '0'))
+  errors.push(`crabs stopped on their way when frames paused: ${JSON.stringify(back)}`)
 await page.getByRole('tab', { name: 'Live' }).click()
 await expect('cores')
 await page.screenshot({ path: `${out}/live.png` })
