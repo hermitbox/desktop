@@ -63,7 +63,7 @@ await page.addInitScript(`(() => {
     transformCallback(cb) { const id = next++; callbacks.set(id, cb); return id },
     unregisterCallback(id) { callbacks.delete(id) },
     async invoke(cmd, args) {
-      if (cmd === 'host_info') return { os: 'linux', arch: 'x86_64', layer: 'native', hermitbox: '0.2.8', app: '0.1.5' }
+      if (cmd === 'host_info') return { os: 'linux', arch: 'x86_64', layer: 'native', hermitbox: '0.2.10', app: '0.1.6' }
       if (cmd === 'host_start') return { url: ${JSON.stringify(url)} }
       if (cmd === 'api_abort' ) return null
       if (cmd === 'api_fetch') {

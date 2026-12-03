@@ -1,9 +1,9 @@
 {
   "hermitbox": {
-    "version": "0.2.8",
-    "installer": "https://github.com/hermitbox/hermitbox/releases/download/v0.2.8/install.sh",
-    "installerSha256": "065ac0b8d49ab96b66c4f5336a0914003c66d225b3d84b84c2f5a0396cbf06f3",
-    "sdk": "https://github.com/hermitbox/hermitbox/releases/download/v0.2.8/hermitbox-0.2.8.tgz"
+    "version": "0.2.10",
+    "installer": "https://github.com/hermitbox/hermitbox/releases/download/v0.2.10/install.sh",
+    "installerSha256": "9e115bfea4e5b48cc5089b162d7e3a9357ebc730284ab260972d9a7aec38457b",
+    "sdk": "https://github.com/hermitbox/hermitbox/releases/download/v0.2.10/hermitbox-0.2.10.tgz"
   },
   "lima": {
     "version": "2.3.0",
