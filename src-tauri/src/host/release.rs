@@ -143,7 +143,7 @@ pub fn wsl_path(path: &Path) -> Option<String> {
 }
 
 /// `s` in single quotes for `sh`.
-fn quote(s: &str) -> String {
+pub fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 

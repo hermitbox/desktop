@@ -30,7 +30,8 @@ pub async fn remove(layer: &Layer, report: Report<'_>) -> Result<Removed, HostEr
     super::run(
         layer,
         "hermitbox down --purge",
-        &format!("'{cli}' down --purge"),
+        // The shared expression quotes the home directory, whatever it holds (an apostrophe).
+        &format!("exec {} down --purge", super::HERMITBOX),
     )
     .await?;
     done.removed

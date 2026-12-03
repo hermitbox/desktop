@@ -61,10 +61,15 @@ pub fn command_line() -> String {
         .map(PathBuf::from)
         .or_else(|| std::env::current_exe().ok())
         .unwrap_or_default();
-    if cfg!(windows) {
-        format!("& '{}' --uninstall", exe.display())
+    removal_line(&exe.display().to_string(), cfg!(windows))
+}
+
+/// `exe --uninstall`, quoted for PowerShell (a quote doubled) or `sh`.
+fn removal_line(exe: &str, windows: bool) -> String {
+    if windows {
+        format!("& '{}' --uninstall", exe.replace('\'', "''"))
     } else {
-        format!("'{}' --uninstall", exe.display())
+        format!("{} --uninstall", crate::host::release::quote(exe))
     }
 }
 
@@ -248,6 +253,18 @@ fn after_quit(pid: u32, paths: &[PathBuf], uninstaller: Option<&Path>) -> std::i
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_removal_command_quotes_an_apostrophe() {
+        assert_eq!(
+            removal_line("/home/o'connor/Hermitbox.AppImage", false),
+            r"'/home/o'\''connor/Hermitbox.AppImage' --uninstall"
+        );
+        assert_eq!(
+            removal_line(r"C:\Users\O'Connor\Hermitbox.exe", true),
+            r"& 'C:\Users\O''Connor\Hermitbox.exe' --uninstall"
+        );
+    }
 
     #[test]
     fn an_appimage_goes_as_its_file() {
