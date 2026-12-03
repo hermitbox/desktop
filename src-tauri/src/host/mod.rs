@@ -4,10 +4,11 @@
 //! and `hermitbox up`, exactly as `curl -fsSL https://hbx.sh | sh` does, and adds no second way of
 //! installing or starting hermitbox. Not for talking to the API: that is `api`.
 //!
-//! Parts (`host/`): `native.rs`, `lima.rs`, `wsl.rs`, `virt.rs`, `env.rs`.
+//! Parts (`host/`): `native.rs`, `lima.rs`, `wsl.rs`, `virt.rs`, `release.rs`, `env.rs`.
 pub mod env;
 pub mod lima;
 pub mod native;
+pub mod release;
 pub mod virt;
 pub mod wsl;
 
@@ -294,6 +295,11 @@ async fn saved_credentials(layer: &Layer) -> Option<Connection> {
     serde_json::from_str(text.trim()).ok()
 }
 
+/// The app's data folder, which holds the log `ensure` is given.
+fn data_of(log: &std::path::Path) -> PathBuf {
+    log.parent().map(PathBuf::from).unwrap_or_default()
+}
+
 /// What `ensure` leaves running.
 pub struct Running {
     pub connection: Connection,
@@ -331,17 +337,36 @@ pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<R
         run(layer, "installing hermitbox", &install_script()?).await?;
         installed_now = true;
     }
-    if !upgrading
-        && let Some(connection) = saved_credentials(layer).await
-        && healthy(&connection).await
+    let saved = if upgrading {
+        None
+    } else {
+        saved_credentials(layer).await
+    };
+    if let Some(connection) = &saved
+        && healthy(connection).await
     {
         report(Progress::new("ready", "hermitbox is running"));
         return Ok(Running {
-            connection,
+            connection: connection.clone(),
             supervisor: None,
             installed_now,
         });
     }
+    // A first `up` and every `upgrade` install the host bundle: the app downloads it with its own
+    // downloader (progress, resume), and hermitbox installs from that folder. A stopped hermitbox
+    // that is already installed starts from the bundle it kept.
+    let release = if upgrading || saved.is_none() {
+        let dir = release::dir(&data_of(&log));
+        release::fetch(&dir, report).await?;
+        let word = release::stage(layer, &dir, report).await?;
+        Some((dir, word))
+    } else {
+        None
+    };
+    let from = release
+        .as_ref()
+        .map(|(_, word)| format!(" --from-dir {word}"))
+        .unwrap_or_default();
     let verb = if upgrading { "upgrade" } else { "up" };
     report(Progress::new(
         "start",
@@ -353,7 +378,7 @@ pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<R
     ));
     let out = std::fs::File::create(&log).map_err(io("creating the log"))?;
     let err = out.try_clone().map_err(io("creating the log"))?;
-    let mut command = layer.shell(&format!("exec {HERMITBOX} {verb} </dev/null"));
+    let mut command = layer.shell(&format!("exec {HERMITBOX} {verb}{from} </dev/null"));
     command
         .stdout(out)
         .stderr(err)
@@ -398,6 +423,9 @@ pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<R
         if let Some(connection) = answering
             && (old_gone || exited.is_some())
         {
+            if let Some((dir, _)) = &release {
+                release::clean(layer, dir).await;
+            }
             report(Progress::new("ready", "hermitbox is running"));
             let supervisor = if exited.is_some() { None } else { Some(child) };
             return Ok(Running {
