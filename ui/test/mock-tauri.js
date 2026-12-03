@@ -148,7 +148,7 @@
             ])
             throw {
               action: 'restart',
-              title: 'Restart Windows to finish turning on WSL2.',
+              title: 'Windows needs a restart to finish turning on Linux.',
               detail:
                 'Windows turned on what WSL2 needs, and it takes effect after a restart.',
               off: 'Until then no sandboxes run on this PC.',

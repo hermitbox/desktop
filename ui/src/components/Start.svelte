@@ -10,6 +10,7 @@
   const last = $derived(app.steps.at(-1))
   const restart = $derived(app.error?.action === 'restart')
   let restarting = $state(false)
+  let later = $state(false)
   let restartError = $state('')
 
   async function restartNow() {
@@ -59,13 +60,14 @@
               <p>The full log is in the Hermitbox data folder, <span class="mono">hermitbox-up.log</span>.</p>
             </details>
           {/if}
+          {#if restart && later}<p>Restart whenever suits you: Hermitbox opens again after it and carries on.</p>{/if}
           {#if restartError}<p>{restartError}</p>{/if}
         </div>
       </div>
       <div class="actions">
         {#if restart}
           <button class="hb-btn hb-btn--primary" disabled={restarting} onclick={restartNow}>{restarting ? 'Restarting…' : 'Restart now'}</button>
-          <button class="hb-btn hb-btn--ghost" onclick={() => boot()}>Check again</button>
+          {#if !later}<button class="hb-btn hb-btn--ghost" onclick={() => (later = true)}>Later</button>{/if}
         {:else if app.error.action === 'retry'}
           <button class="hb-btn hb-btn--primary" onclick={() => boot()}>Try again</button>
         {:else}

@@ -196,6 +196,23 @@ pub fn diagnose(f: &Facts, asked: Option<&Asked>) -> Verdict {
     Verdict::Ready
 }
 
+/// What WSL prints when Windows hasn't finished turning on what WSL2 needs until it restarts, as
+/// wsl.exe writes it: the Host Compute Service's error, Windows' "a required feature is not
+/// installed", and 0x8007019e, the code wsl.exe gives while its optional component isn't enabled.
+const RESTART_SAID: &[&str] = &[
+    "HCS_E_SERVICE_NOT_AVAILABLE",
+    "required feature is not installed",
+    "0x8007019e",
+];
+
+/// WSL's words say Windows needs a restart to finish turning WSL2 on.
+pub fn wants_restart(said: &str) -> bool {
+    let said = said.to_lowercase();
+    RESTART_SAID
+        .iter()
+        .any(|s| said.contains(&s.to_lowercase()))
+}
+
 /// Why sandboxes are off while WSL2 can't run here (isolation, by tier: a lower tier is no answer).
 pub const TIERS_OFF: &str = "Sandboxes are off on this PC until then. Every hermitbox tier needs a Linux kernel: the process tier confines with Landlock and seccomp, the others with namespaces, gVisor or KVM. WSL1, which needs no virtualization, has no Linux kernel, so it would run sandboxes with none of that, and Hermitbox doesn't offer that. Meanwhile, hermitbox runs on any Linux machine you own: curl -fsSL https://hbx.sh | sh";
 
@@ -215,6 +232,18 @@ mod tests {
             model: "Micro-Star International Co., Ltd. MS-7D25".into(),
             boot: "2026-12-03T08:00:00.0000000Z".into(),
         }
+    }
+
+    #[test]
+    fn wsl_saying_the_service_or_feature_is_missing_wants_a_restart() {
+        assert!(wants_restart(
+            "importing the distribution failed (exit code: 1): Wsl/Service/RegisterDistro/CreateVm/HCS/HCS_E_SERVICE_NOT_AVAILABLE"
+        ));
+        assert!(wants_restart(
+            "WslRegisterDistribution failed with error: 0x8007019e. The Windows Subsystem for Linux optional component is not enabled."
+        ));
+        assert!(wants_restart("A required feature is not installed."));
+        assert!(!wants_restart("Wsl/Service/E_ACCESSDENIED"));
     }
 
     #[test]

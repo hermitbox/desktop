@@ -34,8 +34,8 @@ pub const RUN_ONCE_VALUE: &str = "Hermitbox";
 pub fn restart() -> Blocked {
     Blocked {
         action: "restart",
-        title: "Restart Windows to finish turning on WSL2.".into(),
-        detail: "Windows turned on what WSL2 needs, and it takes effect after a restart. Hermitbox opens again after the restart and carries on where it stopped.".into(),
+        title: "Windows needs a restart to finish turning on Linux.".into(),
+        detail: "Windows turned on what Hermitbox's Linux (WSL2) needs, and it takes effect after a restart. Hermitbox opens again after the restart and carries on where it stopped.".into(),
         off: Some(virt::TIERS_OFF.into()),
         said: None,
     }
@@ -232,12 +232,9 @@ impl Wsl {
             };
         }
         match verdict {
-            Verdict::Ready => {
-                if asked.is_some() {
-                    self.restarted();
-                }
-                Ok(())
-            }
+            // The restart record stays until the distribution works: a failure after a restart
+            // must not ask for another one (`failed`).
+            Verdict::Ready => Ok(()),
             Verdict::Restart => {
                 if asked.is_none() {
                     self.ask_restart(vec![], &facts);
@@ -264,9 +261,11 @@ impl Wsl {
             )
             .await
             {
-                self.ready(report).await?;
-                return Err(self.unexplained("start the Hermitbox WSL distribution", e));
+                return Err(self
+                    .failed("start the Hermitbox WSL distribution", e, report)
+                    .await);
             }
+            self.restarted();
             return Ok(());
         }
         self.ready(report).await?;
@@ -295,9 +294,9 @@ impl Wsl {
         )
         .await
         {
-            // Whatever the probe missed: ask again, then say it plainly with WSL's words beside.
-            self.ready(report).await?;
-            return Err(self.unexplained("make the Hermitbox WSL distribution", e));
+            return Err(self
+                .failed("make the Hermitbox WSL distribution", e, report)
+                .await);
         }
         let setup = format!(
             "set -eu; id -u {USER} >/dev/null 2>&1 || useradd --create-home --shell /bin/bash {USER}; printf '{conf}' > /etc/wsl.conf",
@@ -314,7 +313,27 @@ impl Wsl {
         )
         .await?;
         let _ = std::fs::remove_file(&image);
+        self.restarted();
         Ok(())
+    }
+
+    /// A WSL failure in plain words. WSL saying Windows hasn't finished turning on what it needs
+    /// asks for a restart, once: after that restart, the probe and then plain words follow, with
+    /// WSL's own words kept aside.
+    async fn failed(&self, what: &str, error: HostError, report: Report<'_>) -> HostError {
+        let facts = self.facts().await;
+        let restarted = self.asked().is_some_and(|a| a.boot != facts.boot);
+        if virt::wants_restart(&error.to_string()) && !restarted {
+            self.ask_restart(vec![], &facts);
+            return HostError::Blocked(Blocked {
+                said: Some(error.to_string()),
+                ..restart()
+            });
+        }
+        if let Err(blocked) = self.ready(report).await {
+            return blocked;
+        }
+        self.unexplained(what, error)
     }
 
     /// A WSL failure the probe can't explain, in plain words, with WSL's own words kept aside.
