@@ -65,7 +65,8 @@ jobs:
               if [ "$GITHUB_EVENT_NAME" = push ]; then
                 cur=$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -1)
                 prev=$({ git show HEAD^1:src-tauri/Cargo.toml 2>/dev/null || true; } | sed -n 's/^version = "\(.*\)"$/\1/p' | head -1)
-                if [ -n "$cur" ] && [ "$cur" != "$prev" ]; then
+                code=$(curl -sS -o /dev/null -w '%{http_code}' -I --max-time 10 "https://dl.hbx.sh/desktop/$cur/SHA512SUMS" || echo 000)
+                if [ -n "$cur" ] && { [ "$cur" != "$prev" ] || [ "$code" = 404 ]; }; then
                   release=true
                 fi
               fi
@@ -384,6 +385,9 @@ jobs:
     name: Publish to dl.hbx.sh
     needs: [window, app]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: build-publish-main
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # The desktop's ML-DSA-65 signing key is this environment's secret; until it is set, packages

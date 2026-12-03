@@ -88,5 +88,20 @@ put SHA512SUMS SHA512SUMS
 [ -f "$root/keys/desktop-release.pem" ] && put "$root/keys/desktop-release.pem" desktop-release.pem
 jq -n --arg v "$version" --arg c "${GITHUB_SHA:-}" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson f "$files" --argjson s "$tests" \
   '{version: $v, commit: $c, publishedAt: $t, files: $f, selfTests: $s}' > downloads.json
+dl_tmp=$(mktemp)
+dl_code=$(curl -sS --retry 3 -o "$dl_tmp" -w '%{http_code}' "$base/desktop/downloads.json")
+current=""
+if [ "$dl_code" = 200 ]; then
+  current=$(jq -r '.version // empty' "$dl_tmp")
+elif [ "$dl_code" != 404 ]; then
+  echo "failed to read current downloads.json (HTTP $dl_code); refusing to overwrite" >&2
+  rm -f "$dl_tmp"
+  exit 1
+fi
+rm -f "$dl_tmp"
+if [ -n "$current" ] && [ "$(bun -e 'console.log(Bun.semver.order(process.argv[1], process.argv[2]))' "$version" "$current")" = "-1" ]; then
+  echo "Published version $current is newer than $version; keeping downloads.json."
+  exit 0
+fi
 curl -fsS --retry 3 -X PUT -H "Authorization: Bearer $(token)" -H 'content-type: application/json' --data-binary @downloads.json "$base/desktop/downloads.json"
 cat downloads.json
