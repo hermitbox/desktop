@@ -4,7 +4,7 @@
 //! PC can run a WSL2 virtual machine: what is missing and the app can turn on, Windows asks an
 //! administrator once to approve; a restart is asked for, and the app opens again after it (a
 //! per-user RunOnce entry) to carry on; what only the person can change is said plainly.
-use super::virt::{self, Asked, Facts, Step, Verdict};
+use super::virt::{self, Asked, Enabled, Facts, Step, Verdict};
 use super::{Blocked, HostError, McpServer, Progress, Removed, Report, io};
 use crate::pins::{self, PINS};
 use std::path::PathBuf;
@@ -147,9 +147,10 @@ impl Wsl {
         serde_json::from_slice(&std::fs::read(self.asked_path()).ok()?).ok()
     }
 
-    /// Turns `steps` on with one administrator prompt. Declining it is not an error here: the
-    /// probe that follows says what is still off.
-    async fn enable(&self, steps: &[Step], report: Report<'_>) -> Result<(), HostError> {
+    /// Turns `steps` on with one administrator prompt, and says whether an administrator approved
+    /// it (`Start-Process -Verb RunAs` fails when the prompt is declined). Declining it is not an
+    /// error here: the probe that follows says what is still off.
+    async fn enable(&self, steps: &[Step], report: Report<'_>) -> Result<bool, HostError> {
         let names: Vec<_> = steps.iter().map(|s| s.describe()).collect();
         report(Progress::new(
             "wsl",
@@ -165,15 +166,15 @@ impl Wsl {
             "-NonInteractive",
             "-Command",
             &format!(
-                "Start-Process -FilePath powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','{encoded}'"
+                "try {{ Start-Process -FilePath powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ErrorAction Stop -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','{encoded}'; exit 0 }} catch {{ exit 1 }}"
             ),
         ]);
         super::env::quiet(&mut command);
-        command
+        let status = command
             .status()
             .await
             .map_err(io("asking an administrator"))?;
-        Ok(())
+        Ok(status.success())
     }
 
     /// Remembers that a restart was asked for, and has Windows open the app once after it.
@@ -218,14 +219,12 @@ impl Wsl {
         let mut verdict = virt::diagnose(&facts, asked.as_ref());
         if let Verdict::Enable(steps) = &verdict {
             let steps = steps.clone();
-            self.enable(&steps, report).await?;
+            let approved = self.enable(&steps, report).await?;
             facts = self.facts().await;
-            verdict = match virt::diagnose(&facts, None) {
-                Verdict::Ready => Verdict::Ready,
-                Verdict::Enable(still) if still == steps => {
-                    return Err(HostError::Blocked(declined(&still)));
-                }
-                _ => {
+            verdict = match virt::after_enabling(&steps, &virt::diagnose(&facts, None), approved) {
+                Enabled::Ready => Verdict::Ready,
+                Enabled::Declined(still) => return Err(HostError::Blocked(declined(&still))),
+                Enabled::Restart => {
                     self.ask_restart(steps, &facts);
                     Verdict::Restart
                 }

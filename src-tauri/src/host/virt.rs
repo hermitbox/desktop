@@ -196,6 +196,27 @@ pub fn diagnose(f: &Facts, asked: Option<&Asked>) -> Verdict {
     Verdict::Ready
 }
 
+/// What follows an administrator prompt, from the probe taken right after it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Enabled {
+    Ready,
+    /// Nothing changed and nobody approved the prompt.
+    Declined(Vec<Step>),
+    /// Approved: what was turned on takes effect when Windows restarts.
+    Restart,
+}
+
+/// Decides from the probe after enabling `steps`, and whether an administrator approved. A boot
+/// option (`bcdedit`) and a feature can show no change until Windows restarts, so an approved
+/// prompt with nothing changed asks for the restart rather than the prompt again.
+pub fn after_enabling(steps: &[Step], now: &Verdict, approved: bool) -> Enabled {
+    match now {
+        Verdict::Ready => Enabled::Ready,
+        Verdict::Enable(still) if !approved && still == steps => Enabled::Declined(still.clone()),
+        _ => Enabled::Restart,
+    }
+}
+
 /// What WSL prints when Windows hasn't finished turning on what WSL2 needs until it restarts, as
 /// wsl.exe writes it: the Host Compute Service's error, Windows' "a required feature is not
 /// installed", and 0x8007019e, the code wsl.exe gives while its optional component isn't enabled.
@@ -352,6 +373,27 @@ mod tests {
             ..working()
         };
         assert_eq!(diagnose(&f, None), Verdict::Enable(vec![Step::Hypervisor]));
+    }
+
+    #[test]
+    fn an_approved_boot_option_waits_for_the_restart() {
+        // bcdedit's change shows only after a restart: the probe right after it reads the same.
+        let f = Facts {
+            hypervisor: false,
+            firmware: true,
+            ..working()
+        };
+        let steps = vec![Step::Hypervisor];
+        let now = diagnose(&f, None);
+        assert_eq!(after_enabling(&steps, &now, true), Enabled::Restart);
+        assert_eq!(
+            after_enabling(&steps, &now, false),
+            Enabled::Declined(steps.clone())
+        );
+        assert_eq!(
+            after_enabling(&steps, &Verdict::Ready, false),
+            Enabled::Ready
+        );
     }
 
     #[test]
