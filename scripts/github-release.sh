@@ -52,7 +52,12 @@ Each file's SHA-512 is in SHA512SUMS. Each also has an ML-DSA-65 statement (vers
 openssl pkeyutl -verify -pubin -inkey desktop-release.pem -rawin -in <file>.statement -sigfile <file>.statement.sig
 \`\`\`
 NOTES
+latest_flag=""
+current=$(curl -fsSL "$base/desktop/downloads.json" 2>/dev/null | jq -r '.version // empty' || true)
+if [ -n "$current" ] && [ "$(bun -e 'console.log(Bun.semver.order(process.argv[1], process.argv[2]))' "$version" "$current")" = "-1" ]; then
+  latest_flag="--latest=false"
+fi
 # shellcheck disable=SC2086
-gh release create "v$version" $files --repo "$repo" --target "$commit" \
+gh release create "v$version" $files --repo "$repo" --target "$commit" $latest_flag \
   --title "Hermitbox Desktop $version" --notes-file notes.md
 echo "released v$version on $commit"
