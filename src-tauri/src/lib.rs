@@ -7,6 +7,7 @@ pub mod api;
 pub mod host;
 pub mod pins;
 pub mod selftest;
+pub mod uninstall;
 pub mod updater;
 
 use host::{Connection, Layer, McpServer, Progress};
@@ -117,31 +118,112 @@ fn host_info(app: State<'_, App>) -> Value {
         "layer": app.layer.name(),
         "hermitbox": pins::PINS.hermitbox.version,
         "app": env!("CARGO_PKG_VERSION"),
+        "uninstall": uninstall::command_line(),
     })
 }
 
 /// Brings hermitbox up (installing it the first time) and returns the API's URL; the key stays here.
+///
+/// A failure comes back as `HostError::for_window`: plain words for the person, what the window
+/// offers next, and the tool's own words kept for the details and the log.
 #[tauri::command]
-async fn host_start(app: State<'_, App>, on_progress: Channel<Progress>) -> Result<Value, String> {
+async fn host_start(app: State<'_, App>, on_progress: Channel<Progress>) -> Result<Value, Value> {
     let _once = app.starting.lock().await;
     if let Ok(c) = app.connection()
         && host::healthy(&c).await
     {
         return Ok(json!({ "url": c.url }));
     }
-    make_dirs(&app.data, 0o700).map_err(|e| e.to_string())?;
+    let log = app.data.join("hermitbox-up.log");
+    make_dirs(&app.data, 0o700).map_err(|e| {
+        host::HostError::Io {
+            what: "making the app's data folder".into(),
+            source: e,
+        }
+        .for_window()
+    })?;
     let report = |p: Progress| {
         let _ = on_progress.send(p);
     };
-    let running = host::ensure(&app.layer, app.data.join("hermitbox-up.log"), &report)
-        .await
-        .map_err(|e| e.to_string())?;
+    let running = match host::ensure(&app.layer, log.clone(), &report).await {
+        Ok(running) => running,
+        Err(e) => {
+            note(&log, &e);
+            return Err(e.for_window());
+        }
+    };
     let url = running.connection.url.clone();
     *app.connection.write().unwrap() = Some(running.connection);
     if let Some(child) = running.supervisor {
         *app.supervisor.lock().unwrap() = Some(child);
     }
     Ok(json!({ "url": url, "installedNow": running.installed_now }))
+}
+
+/// Keeps a failure's full text beside the install log, where a person or a bug report finds it.
+fn note(log: &std::path::Path, error: &host::HostError) {
+    use std::io::Write as _;
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log)
+    {
+        let _ = writeln!(f, "hermitbox desktop: {error}");
+        if let host::HostError::Blocked(b) = error
+            && let Some(said) = &b.said
+        {
+            let _ = writeln!(f, "{said}");
+        }
+    }
+}
+
+/// Restarts Windows when setup asked for it; the app opens again afterwards (`host::wsl`'s RunOnce).
+#[tauri::command]
+async fn host_restart() -> Result<(), String> {
+    if !cfg!(target_os = "windows") {
+        return Err("Only Windows setup asks for a restart.".into());
+    }
+    let mut command = tokio::process::Command::new("shutdown.exe");
+    command.args([
+        "/r",
+        "/t",
+        "15",
+        "/c",
+        "Restarting to finish turning on WSL2 for Hermitbox. Hermitbox opens again afterwards.",
+    ]);
+    host::env::quiet(&mut command);
+    let status = command.status().await.map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "Windows refused the restart ({status}); restart from the Start menu."
+        ))
+    }
+}
+
+/// Removes Hermitbox Desktop and everything it put on this machine (`uninstall`); the window
+/// shows the outcome and then quits, and the app's own files go after that.
+#[tauri::command]
+async fn uninstall(
+    app: State<'_, App>,
+    on_progress: Channel<Progress>,
+) -> Result<uninstall::Outcome, String> {
+    let _once = app.starting.lock().await;
+    let child = app.supervisor.lock().unwrap().take();
+    if let Some(mut child) = child {
+        let _ = child.kill().await;
+    }
+    *app.connection.write().unwrap() = None;
+    let report = |p: Progress| {
+        let _ = on_progress.send(p);
+    };
+    Ok(uninstall::run(&app.layer, &app.data, &report).await)
+}
+
+#[tauri::command]
+fn quit(handle: tauri::AppHandle) {
+    handle.exit(0);
 }
 
 #[tauri::command]
@@ -270,6 +352,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             host_info,
             host_start,
+            host_restart,
+            uninstall,
+            quit,
             host_doctor,
             api_fetch,
             api_abort,

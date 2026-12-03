@@ -4,10 +4,11 @@
 //! and `hermitbox up`, exactly as `curl -fsSL https://hbx.sh | sh` does, and adds no second way of
 //! installing or starting hermitbox. Not for talking to the API: that is `api`.
 //!
-//! Parts (`host/`): `native.rs`, `lima.rs`, `wsl.rs`, `env.rs`.
+//! Parts (`host/`): `native.rs`, `lima.rs`, `wsl.rs`, `virt.rs`, `env.rs`.
 pub mod env;
 pub mod lima;
 pub mod native;
+pub mod virt;
 pub mod wsl;
 
 use crate::pins::PINS;
@@ -79,6 +80,44 @@ pub enum HostError {
     },
     #[error("{0}")]
     Unavailable(String),
+    #[error("{0}")]
+    Blocked(Blocked),
+}
+
+/// Something only a restart or the person can clear, in plain words for the window: never a
+/// tool's raw error as the message (that goes in `said`, shown on request).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Blocked {
+    /// What the window offers: `restart` (Restart now), `retry` (Try again) or `none`.
+    pub action: &'static str,
+    pub title: String,
+    pub detail: String,
+    /// What is off meanwhile, and why.
+    pub off: Option<String>,
+    /// What the tool itself printed, for the log and the details.
+    pub said: Option<String>,
+}
+
+impl std::fmt::Display for Blocked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} {}", self.title, self.detail)
+    }
+}
+
+impl HostError {
+    /// What the window shows: a `Blocked` as it is, anything else as a retry with its words.
+    pub fn for_window(&self) -> serde_json::Value {
+        match self {
+            HostError::Blocked(b) => serde_json::to_value(b).unwrap_or_default(),
+            other => serde_json::json!({
+                "action": "retry",
+                "title": "hermitbox could not start on this machine.",
+                "detail": "",
+                "off": null,
+                "said": other.to_string(),
+            }),
+        }
+    }
 }
 
 pub fn io(what: impl Into<String>) -> impl FnOnce(std::io::Error) -> HostError {
@@ -142,12 +181,31 @@ impl Layer {
         }
     }
 
+    /// Removes hermitbox from this layer with its sandboxes and data, and the layer itself where
+    /// the app made it (the Lima VM, the WSL distribution): what was removed, and what was left
+    /// with how to remove it.
+    pub async fn remove(&self, report: Report<'_>) -> Result<Removed, HostError> {
+        match self {
+            Layer::Native(_) => native::remove(self, report).await,
+            Layer::Lima(l) => l.remove(report).await,
+            Layer::Wsl(w) => w.remove(report).await,
+        }
+    }
+
     /// Ends what the app itself started when the app quits.
     pub async fn shutdown(&self) {
         if let Layer::Wsl(w) = self {
             w.shutdown().await;
         }
     }
+}
+
+/// What a removal did, in words for the person.
+#[derive(Serialize, Default, Debug)]
+pub struct Removed {
+    pub removed: Vec<String>,
+    /// What stays, each with how to remove it.
+    pub left: Vec<String>,
 }
 
 /// Where install.sh puts the CLI (its `destination`): the root preset in /usr/local/bin, every

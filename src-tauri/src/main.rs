@@ -1,4 +1,5 @@
-//! Entrypoint for `hermitbox-desktop`: launches the Tauri window, or runs `--self-test` /
+//! Entrypoint for `hermitbox-desktop`: launches the Tauri window, removes the app and everything it
+//! put on the machine with `--uninstall`, or runs `--self-test` /
 //! `--self-test-update` in CI to prove the packaged binary end to end on each platform. Not for
 //! application logic: that lives in the library crate (`lib.rs`).
 // Prevents an extra console window on Windows in release; self-tests write reports to files.
@@ -101,6 +102,11 @@ fn main() {
         } else {
             1
         });
+    }
+    if args.iter().any(|a| a == "--uninstall") {
+        std::process::exit(hermitbox_desktop::uninstall::command(
+            hermitbox_desktop::data_dir(),
+        ));
     }
     if args.iter().any(|a| a == "--self-test-update") {
         std::process::exit(run_update_selftest(&args));

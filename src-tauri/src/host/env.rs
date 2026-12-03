@@ -27,6 +27,17 @@ pub(crate) const APPIMAGE_ONLY: &[&str] = &[
     "ARGV0",
 ];
 
+/// PowerShell's `-EncodedCommand`: the script as UTF-16LE, in base64.
+pub fn encode_powershell(script: &str) -> String {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD.encode(
+        script
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<u8>>(),
+    )
+}
+
 pub fn quiet(command: &mut Command) {
     #[cfg(windows)]
     {

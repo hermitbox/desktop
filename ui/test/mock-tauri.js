@@ -113,8 +113,48 @@
             layer: 'native',
             hermitbox: '0.2.10',
             app: '0.1.0',
+            uninstall: "'/home/u/Hermitbox.AppImage' --uninstall",
           }
+        case 'uninstall':
+          send(args.onProgress, [
+            {
+              step: 'agents',
+              detail: 'Disconnecting your agents from hermitbox',
+            },
+            {
+              step: 'files',
+              detail: "Removing the app's data, logs and caches",
+            },
+          ])
+          await new Promise((r) => setTimeout(r, 30))
+          return {
+            removed: [
+              "Claude Code's hermitbox connection",
+              'hermitbox, with its sandboxes, data, service and command',
+            ],
+            after: [
+              '/home/u/.local/share/dev.hermitbox.desktop',
+              '/home/u/Hermitbox.AppImage',
+            ],
+            left: [],
+            failed: [],
+          }
+        case 'quit':
+          return null
         case 'host_start':
+          if (location.search.includes('blocked')) {
+            send(args.onProgress, [
+              { step: 'wsl', detail: 'Checking that Windows can run WSL2' },
+            ])
+            throw {
+              action: 'restart',
+              title: 'Restart Windows to finish turning on WSL2.',
+              detail:
+                'Windows turned on what WSL2 needs, and it takes effect after a restart.',
+              off: 'Until then no sandboxes run on this PC.',
+              said: 'HCS_E_SERVICE_NOT_AVAILABLE',
+            }
+          }
           send(args.onProgress, [
             { step: 'prepare', detail: 'Getting Linux ready (native)' },
             { step: 'ready', detail: 'hermitbox is running' },

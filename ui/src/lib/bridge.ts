@@ -98,6 +98,15 @@ export type HostInfo = {
   layer: 'native' | 'lima' | 'wsl'
   hermitbox: string
   app: string
+  /** The command that removes this app and everything it put here. */
+  uninstall: string
+}
+/** What an uninstall did (`uninstall::Outcome`). */
+export type Uninstalled = {
+  removed: string[]
+  after: string[]
+  left: string[]
+  failed: string[]
 }
 export type AgentRow = {
   agent: string
@@ -135,6 +144,17 @@ export type AppliedUpdate = {
   bytes: number
 }
 
+/** Why setup stopped, in plain words (`HostError::for_window`): what the window offers next
+ * (`restart`, `retry` or nothing), what is off meanwhile, and the tool's own words for the
+ * details. */
+export type Blocked = {
+  action: 'restart' | 'retry' | 'none'
+  title: string
+  detail: string
+  off: string | null
+  said: string | null
+}
+
 export const hostInfo = () => invoke<HostInfo>('host_info')
 export async function hostStart(onProgress: (p: Progress) => void) {
   const channel = new Channel<Progress>()
@@ -143,6 +163,13 @@ export async function hostStart(onProgress: (p: Progress) => void) {
     onProgress: channel,
   })
 }
+export const hostRestart = () => invoke<void>('host_restart')
+export async function uninstall(onProgress: (p: Progress) => void) {
+  const channel = new Channel<Progress>()
+  channel.onmessage = onProgress
+  return invoke<Uninstalled>('uninstall', { onProgress: channel })
+}
+export const quit = () => invoke<void>('quit')
 export const hostDoctor = () => invoke<Record<string, unknown>>('host_doctor')
 export const agentsList = () => invoke<AgentRow[]>('agents_list')
 export const agentConnect = (id: string) =>
