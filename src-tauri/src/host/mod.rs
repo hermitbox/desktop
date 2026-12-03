@@ -4,10 +4,12 @@
 //! and `hermitbox up`, exactly as `curl -fsSL https://hbx.sh | sh` does, and adds no second way of
 //! installing or starting hermitbox. Not for talking to the API: that is `api`.
 //!
-//! Parts (`host/`): `native.rs`, `lima.rs`, `wsl.rs`, `env.rs`.
+//! Parts (`host/`): `native.rs`, `lima.rs`, `wsl.rs`, `virt.rs`, `release.rs`, `env.rs`.
 pub mod env;
 pub mod lima;
 pub mod native;
+pub mod release;
+pub mod virt;
 pub mod wsl;
 
 use crate::pins::PINS;
@@ -79,6 +81,44 @@ pub enum HostError {
     },
     #[error("{0}")]
     Unavailable(String),
+    #[error("{0}")]
+    Blocked(Blocked),
+}
+
+/// Something only a restart or the person can clear, in plain words for the window: never a
+/// tool's raw error as the message (that goes in `said`, shown on request).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Blocked {
+    /// What the window offers: `restart` (Restart now), `retry` (Try again) or `none`.
+    pub action: &'static str,
+    pub title: String,
+    pub detail: String,
+    /// What is off meanwhile, and why.
+    pub off: Option<String>,
+    /// What the tool itself printed, for the log and the details.
+    pub said: Option<String>,
+}
+
+impl std::fmt::Display for Blocked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} {}", self.title, self.detail)
+    }
+}
+
+impl HostError {
+    /// What the window shows: a `Blocked` as it is, anything else as a retry with its words.
+    pub fn for_window(&self) -> serde_json::Value {
+        match self {
+            HostError::Blocked(b) => serde_json::to_value(b).unwrap_or_default(),
+            other => serde_json::json!({
+                "action": "retry",
+                "title": "hermitbox could not start on this machine.",
+                "detail": "",
+                "off": null,
+                "said": other.to_string(),
+            }),
+        }
+    }
 }
 
 pub fn io(what: impl Into<String>) -> impl FnOnce(std::io::Error) -> HostError {
@@ -142,12 +182,39 @@ impl Layer {
         }
     }
 
+    /// Whether hermitbox here installs from the release the app downloads (`--from-dir`).
+    pub fn takes_bundle(&self) -> bool {
+        match self {
+            Layer::Native(_) => native::takes_bundle(),
+            Layer::Lima(_) | Layer::Wsl(_) => true,
+        }
+    }
+
+    /// Removes hermitbox from this layer with its sandboxes and data, and the layer itself where
+    /// the app made it (the Lima VM, the WSL distribution): what was removed, and what was left
+    /// with how to remove it.
+    pub async fn remove(&self, report: Report<'_>) -> Result<Removed, HostError> {
+        match self {
+            Layer::Native(_) => native::remove(self, report).await,
+            Layer::Lima(l) => l.remove(report).await,
+            Layer::Wsl(w) => w.remove(report).await,
+        }
+    }
+
     /// Ends what the app itself started when the app quits.
     pub async fn shutdown(&self) {
         if let Layer::Wsl(w) = self {
             w.shutdown().await;
         }
     }
+}
+
+/// What a removal did, in words for the person.
+#[derive(Serialize, Default, Debug)]
+pub struct Removed {
+    pub removed: Vec<String>,
+    /// What stays, each with how to remove it.
+    pub left: Vec<String>,
 }
 
 /// Where install.sh puts the CLI (its `destination`): the root preset in /usr/local/bin, every
@@ -236,6 +303,11 @@ async fn saved_credentials(layer: &Layer) -> Option<Connection> {
     serde_json::from_str(text.trim()).ok()
 }
 
+/// The app's data folder, which holds the log `ensure` is given.
+fn data_of(log: &std::path::Path) -> PathBuf {
+    log.parent().map(PathBuf::from).unwrap_or_default()
+}
+
 /// What `ensure` leaves running.
 pub struct Running {
     pub connection: Connection,
@@ -273,17 +345,37 @@ pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<R
         run(layer, "installing hermitbox", &install_script()?).await?;
         installed_now = true;
     }
-    if !upgrading
-        && let Some(connection) = saved_credentials(layer).await
-        && healthy(&connection).await
+    let saved = if upgrading {
+        None
+    } else {
+        saved_credentials(layer).await
+    };
+    if let Some(connection) = &saved
+        && healthy(connection).await
     {
         report(Progress::new("ready", "hermitbox is running"));
         return Ok(Running {
-            connection,
+            connection: connection.clone(),
             supervisor: None,
             installed_now,
         });
     }
+    // A first `up` and every `upgrade` install the host bundle: the app downloads it with its own
+    // downloader (progress, resume), and hermitbox installs from that folder. A stopped hermitbox
+    // that is already installed starts from the bundle it kept. As root on Linux, hermitbox's
+    // server preset downloads its own release.
+    let release = if (upgrading || saved.is_none()) && layer.takes_bundle() {
+        let dir = release::dir(&data_of(&log));
+        release::fetch(&dir, report).await?;
+        let word = release::stage(layer, &dir, report).await?;
+        Some((dir, word))
+    } else {
+        None
+    };
+    let from = release
+        .as_ref()
+        .map(|(_, word)| format!(" --from-dir {word}"))
+        .unwrap_or_default();
     let verb = if upgrading { "upgrade" } else { "up" };
     report(Progress::new(
         "start",
@@ -295,7 +387,7 @@ pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<R
     ));
     let out = std::fs::File::create(&log).map_err(io("creating the log"))?;
     let err = out.try_clone().map_err(io("creating the log"))?;
-    let mut command = layer.shell(&format!("exec {HERMITBOX} {verb} </dev/null"));
+    let mut command = layer.shell(&format!("exec {HERMITBOX} {verb}{from} </dev/null"));
     command
         .stdout(out)
         .stderr(err)
@@ -340,6 +432,9 @@ pub async fn ensure(layer: &Layer, log: PathBuf, report: Report<'_>) -> Result<R
         if let Some(connection) = answering
             && (old_gone || exited.is_some())
         {
+            if let Some((dir, _)) = &release {
+                release::clean(layer, dir).await;
+            }
             report(Progress::new("ready", "hermitbox is running"));
             let supervisor = if exited.is_some() { None } else { Some(child) };
             return Ok(Running {

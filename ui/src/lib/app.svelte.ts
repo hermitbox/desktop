@@ -4,6 +4,7 @@
  * and metrics. Not for drawing: the components do that. */
 import type { Hermitbox, Sandbox } from 'hermitbox'
 import {
+  type Blocked,
   client,
   type HostInfo,
   hostInfo,
@@ -23,7 +24,7 @@ const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
 export const app = $state({
   phase: 'starting' as 'starting' | 'ready' | 'failed',
   steps: [] as Progress[],
-  error: '',
+  error: null as Blocked | null,
   url: '',
   info: null as HostInfo | null,
   sandboxes: [] as SandboxView[],
@@ -48,6 +49,24 @@ let updatePoller: ReturnType<typeof setInterval> | undefined
 export function sdk() {
   if (!hb) throw new Error('hermitbox is not running yet')
   return hb
+}
+
+/** What stopped setup: the host's own `Blocked` as it came, anything else as its text. */
+function blocked(error: unknown): Blocked {
+  if (
+    error &&
+    typeof error === 'object' &&
+    'title' in error &&
+    'action' in error
+  )
+    return error as Blocked
+  return {
+    action: 'retry',
+    title: 'hermitbox could not start on this machine.',
+    detail: '',
+    off: null,
+    said: errorText(error),
+  }
 }
 
 function errorText(error: unknown) {
@@ -116,7 +135,7 @@ export async function refresh() {
 
 export async function boot() {
   app.phase = 'starting'
-  app.error = ''
+  app.error = null
   app.steps = []
   app.startedAt = performance.now()
   try {
@@ -139,7 +158,7 @@ export async function boot() {
     clearInterval(poller)
     poller = setInterval(refresh, 2000)
   } catch (error) {
-    app.error = errorText(error)
+    app.error = blocked(error)
     app.phase = 'failed'
   }
 }

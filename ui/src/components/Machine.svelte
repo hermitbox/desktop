@@ -1,10 +1,12 @@
 <script lang="ts">
   /** What this machine can do, as `hermitbox doctor --json` says: each tier on or off, why, and
    * what would turn it on. Shown as hermitbox reports it, never guessed. Also shows this desktop
-   * app's version and update state from dl.hbx.sh, with no new settings. */
+   * app's version and update state from dl.hbx.sh, with no new settings, and how to remove it all
+   * (`Remove`). */
   import { onMount } from 'svelte'
   import { app, checkUpdates, installUpdate } from '../lib/app.svelte'
   import { hostDoctor } from '../lib/bridge'
+  import Remove from './Remove.svelte'
 
   let doctor = $state<Record<string, unknown> | null>(null)
   let error = $state('')
@@ -102,6 +104,8 @@
   {:else if doctor}
     <pre class="hb-code" style="padding:14px;overflow:auto">{JSON.stringify(doctor, null, 2)}</pre>
   {/if}
+
+  <Remove />
 </section>
 
 <style>

@@ -3,6 +3,8 @@
     "version": "0.2.10",
     "installer": "https://github.com/hermitbox/hermitbox/releases/download/v0.2.10/install.sh",
     "installerSha256": "9e115bfea4e5b48cc5089b162d7e3a9357ebc730284ab260972d9a7aec38457b",
+    "sums": "https://github.com/hermitbox/hermitbox/releases/download/v0.2.10/SHA256SUMS",
+    "sumsSha256": "a738c1cdca64dc63bb9c805305fc245bddd611819039889217ae36ef38eac223",
     "sdk": "https://github.com/hermitbox/hermitbox/releases/download/v0.2.10/hermitbox-0.2.10.tgz"
   },
   "lima": {

@@ -135,6 +135,16 @@ pub async fn run(
         |report: &Value| std::fs::write(&out, serde_json::to_string_pretty(report).unwrap());
     let all = Instant::now();
     let result = async {
+        // On Windows, what the virtualization probe saw before setup, so a runner records it.
+        if let Layer::Wsl(w) = &layer {
+            let t = Instant::now();
+            let facts = w.facts().await;
+            let verdict = host::virt::diagnose(&facts, None);
+            step(&mut report, "windows can run wsl2", t, json!({ "facts": facts, "verdict": format!("{verdict:?}") }));
+            if verdict != host::virt::Verdict::Ready {
+                return Err(format!("the probe says WSL2 can't run here: {verdict:?}"));
+            }
+        }
         let t = Instant::now();
         let reporter = |p: Progress| eprintln!("[self-test] {}: {}", p.step, p.detail);
         let running = host::ensure(&layer, data.join("hermitbox-up.log"), &reporter).await.map_err(|e| e.to_string())?;
@@ -277,6 +287,23 @@ pub async fn run(
         step(&mut report, "sandbox deleted", t, Value::Null);
         if let Some(mut child) = running.supervisor {
             let _ = child.kill().await;
+        }
+        // The uninstall, but for the app's own files and itself, which the workflow still reads
+        // and runs. On Linux hermitbox stays too (its removal is hermitbox's own `down --purge`):
+        // the workflow's next step still uses it.
+        let t = Instant::now();
+        let mut out = crate::uninstall::Outcome::default();
+        crate::uninstall::disconnect_agents(&reporter, &mut out).await;
+        if !matches!(layer, Layer::Native(_)) {
+            crate::uninstall::remove_layer(&layer, &reporter, &mut out).await;
+            if !out.removed.iter().any(|r| r.contains("with hermitbox, its sandboxes")) {
+                out.failed.push("the layer reported nothing removed".into());
+            }
+        }
+        let failed = !out.failed.is_empty();
+        step(&mut report, "uninstalled", t, json!(out));
+        if failed {
+            return Err(format!("the uninstall failed: {:?}", out.failed));
         }
         Ok::<(), String>(())
     }

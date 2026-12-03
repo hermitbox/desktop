@@ -2,7 +2,7 @@
 //! the user runs themselves. The app downloads the pinned Lima release into its own data
 //! directory, writes the instance's template, boots it, and forwards the API's port to this
 //! machine's loopback. Lima is a separate program (Apache-2.0); nothing of it is linked.
-use super::{HostError, McpServer, Progress, Report, io};
+use super::{HostError, McpServer, Progress, Removed, Report, io};
 use crate::pins::{self, PINS};
 use std::path::PathBuf;
 use tokio::process::Command;
@@ -94,6 +94,38 @@ impl Lima {
         } else {
             None
         })
+    }
+
+    /// Deletes the app's VM (hermitbox and every sandbox are inside it) and its `LIMA_HOME`.
+    pub async fn remove(&self, report: Report<'_>) -> Result<Removed, HostError> {
+        let mut done = Removed::default();
+        if self.limactl().exists() && self.status().await?.is_some() {
+            report(Progress::new(
+                "layer",
+                "Deleting the Linux VM, with hermitbox and its sandboxes",
+            ));
+            let output = self
+                .command()
+                .args(["delete", "--force", INSTANCE])
+                .output()
+                .await
+                .map_err(io("limactl delete"))?;
+            if !output.status.success() {
+                return Err(HostError::Command {
+                    what: "deleting the Linux VM".into(),
+                    status: output.status.to_string(),
+                    output: String::from_utf8_lossy(&output.stderr).into_owned(),
+                });
+            }
+            done.removed
+                .push("the Linux VM, with hermitbox, its sandboxes and data".into());
+        }
+        let home = self.home();
+        if home.exists() {
+            std::fs::remove_dir_all(&home).map_err(io("removing the VM's folder"))?;
+            done.removed.push(home.display().to_string());
+        }
+        Ok(done)
     }
 
     pub async fn prepare(&self, report: Report<'_>) -> Result<(), HostError> {
