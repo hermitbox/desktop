@@ -38,7 +38,8 @@ const server = createServer(async (req, res) => {
     delete headers['x-auth']
     const options = {
       protocol: api.protocol,
-      hostname: api.hostname,
+      // URL keeps an IPv6 literal's brackets; http.request wants the bare address.
+      hostname: api.hostname.replace(/^\[(.*)\]$/, '$1'),
       port: api.port,
       path: target.pathname + target.search,
       method: req.method,
