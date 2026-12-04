@@ -4,6 +4,7 @@
 //   node test/real.mjs <client.json> <out-dir>
 import { readFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
+import { constants } from 'node:http2'
 import { extname, join } from 'node:path'
 import { chromium } from 'playwright'
 
@@ -20,13 +21,30 @@ const types = {
 const api = new URL(url)
 const server = createServer(async (req, res) => {
   if (req.url.startsWith('/__api/')) {
-    const target = decodeURIComponent(req.url.slice('/__api/'.length))
+    // Only the hermitbox in client.json is reachable through the proxy: the request goes to its
+    // own protocol, host and port, and a target on any other origin is refused.
+    const target = new URL(decodeURIComponent(req.url.slice('/__api/'.length)))
+    if (target.origin !== api.origin) {
+      res.writeHead(constants.HTTP_STATUS_FORBIDDEN).end()
+      return
+    }
     const headers = { ...req.headers, host: api.host }
     delete headers.origin
-    if (target.startsWith(`${url}/v1/`) && headers['x-auth'] === 'placeholder')
+    if (
+      target.pathname.startsWith(`${api.pathname.replace(/\/$/, '')}/v1/`) &&
+      headers['x-auth'] === 'placeholder'
+    )
       headers.authorization = `Bearer ${key}`
     delete headers['x-auth']
-    const upstream = request(target, { method: req.method, headers }, (r) => {
+    const options = {
+      protocol: api.protocol,
+      hostname: api.hostname,
+      port: api.port,
+      path: target.pathname + target.search,
+      method: req.method,
+      headers,
+    }
+    const upstream = request(options, (r) => {
       res.writeHead(r.statusCode, r.headers)
       r.pipe(res)
     })
