@@ -25,7 +25,7 @@
   onMount(load)
 
   const META: Record<AgentRow['state'], string> = {
-    connected: 'MCP server · hermitbox',
+    connected: 'added',
     found: 'found · not connected',
     'not-found': 'not detected',
     'needs-remote': 'needs a public MCP endpoint',
@@ -75,9 +75,8 @@
 </script>
 
 <section class="wrap" bind:this={panel}>
-  <span class="hb-eyebrow">agents</span>
   <h1 class="h1" style="margin:0">Connect your agent</h1>
-  <p class="muted" style="margin:0">Hermitbox is running on this machine. Connect the agents you use, or let one set itself up.</p>
+  <p class="muted" style="margin:0">Connect the agents you use, or give one the prompt and it sets itself up.</p>
 
   <div class="hb-agent hb-agent--compact">
     <div class="hb-agent__row"><span class="hb-agent__label">run it yourself</span><div class="hb-agent__cmd"><code><span class="p">$</span>{INSTALL_LINE}</code><button type="button" class="hb-agent__copy" data-copy-text={INSTALL_LINE} aria-label="Copy the install line"><Icon name="copy" /><span>copy</span></button></div></div>
@@ -90,7 +89,7 @@
         {/each}
       </div>
     </div>
-    <div class="hb-agent__foot">the install line and the prompt are for Linux (x86_64 or aarch64), no root, no Docker; here, each agent is added on this machine with its own command, and no key is written</div>
+    <div class="hb-agent__foot">The install line and the prompt are for Linux (x86_64 or aarch64), no root, no Docker. Connecting an agent here writes no key.</div>
   </div>
 
   {#if message}<div class="hb-banner {message.ok ? 'hb-banner--sleeping' : 'hb-banner--danger'}" role="status">{message.text}</div>{/if}

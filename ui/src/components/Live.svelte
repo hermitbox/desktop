@@ -16,7 +16,7 @@
   ] as const
   let hosts: HTMLDivElement[] = []
   let latest = $state<Record<string, number | undefined>>({})
-  let note = $state('waiting for the first sample (one per heartbeat)')
+  let note = $state('Waiting for the first sample.')
   const plots: uPlot[] = []
   const data: number[][][] = SERIES.map(() => [[], []])
   const abort = new AbortController()
@@ -56,7 +56,7 @@
         })
       }
     } catch (e) {
-      if (!abort.signal.aborted) note = `the stream ended: ${e instanceof Error ? e.message : String(e)}`
+      if (!abort.signal.aborted) note = `The stream ended: ${e instanceof Error ? e.message : String(e)}`
     }
   })
   const resize = () => plots.forEach((p, i) => hosts[i] && p.setSize({ width: Math.max(240, hosts[i].clientWidth - 16), height: 120 }))
@@ -70,7 +70,7 @@
   })
 </script>
 
-{#if note}<p class="hb-eyebrow">{note}</p>{/if}
+{#if note}<p class="muted">{note}</p>{/if}
 <div class="grid">
   {#each SERIES as s, i}
     <div class="hb-card">

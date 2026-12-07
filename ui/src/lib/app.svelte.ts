@@ -31,8 +31,6 @@ export const app = $state({
   listError: '',
   selected: null as string | null,
   page: 'sandboxes' as Page,
-  startedAt: performance.now(),
-  readyMs: 0,
   update: {
     phase: 'idle' as 'idle' | 'checking' | 'installing' | 'restarting',
     status: null as UpdateStatus | null,
@@ -137,7 +135,6 @@ export async function boot() {
   app.phase = 'starting'
   app.error = null
   app.steps = []
-  app.startedAt = performance.now()
   try {
     app.info = await hostInfo()
     void checkUpdates(true)
@@ -153,7 +150,6 @@ export async function boot() {
     app.url = up.url
     hb = client(up.url)
     await refresh()
-    app.readyMs = Math.round(performance.now() - app.startedAt)
     app.phase = 'ready'
     clearInterval(poller)
     poller = setInterval(refresh, 2000)

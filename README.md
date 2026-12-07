@@ -3,7 +3,7 @@
 Run [Hermitbox](https://github.com/hermitbox/hermitbox) locally on Linux, macOS (in a small Linux
 VM) or Windows (in WSL2), see your sandboxes and connect your agent.
 
-Open it and answer nothing. It installs Hermitbox as your own user:
+Open it. It asks nothing and installs Hermitbox as your own user:
 
 - **Linux:** runs Hermitbox natively.
 - **macOS:** runs Hermitbox in a [Lima](https://lima-vm.io) VM.

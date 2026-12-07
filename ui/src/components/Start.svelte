@@ -28,10 +28,9 @@
 <section class="start">
   <Scene height={260} options={{ time: 'night', crabs: 2, asleep: app.phase === 'failed', px: 3, sky: 0.55, shore: 0.72, fade: '#0A1150' }} />
   <div class="body">
-    <span class="hb-eyebrow">{app.phase !== 'failed' ? 'getting hermitbox running' : restart ? 'one restart to go' : 'hermitbox did not start'}</span>
-    <h1 class="h1">{app.phase !== 'failed' ? 'Setting up this machine.' : restart ? 'Almost there.' : 'Something stopped the setup.'}</h1>
+    <h1 class="h1">{app.phase !== 'failed' ? 'Setting up Hermitbox' : restart ? 'Restart to finish setup' : 'Hermitbox did not start'}</h1>
     <p class="muted">
-      Nothing to answer. Hermitbox installs as your own user, with no administrator rights{app.info?.layer === 'wsl'
+      Hermitbox installs as your own user, with no administrator rights{app.info?.layer === 'wsl'
         ? ' (Windows asks an administrator once if WSL2 is off, and may need one restart)'
         : ''}.
     </p>
