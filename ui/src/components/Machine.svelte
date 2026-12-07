@@ -33,11 +33,9 @@
 </script>
 
 <section class="wrap">
-  <span class="hb-eyebrow">this machine</span>
   <h1 class="h1" style="margin:0">What this machine can run</h1>
   <p class="muted" style="margin:0">
     {app.info?.layer === 'native' ? 'hermitbox runs on this Linux machine as your own user.' : app.info?.layer === 'lima' ? 'hermitbox runs in a Linux VM the app made with Lima.' : 'hermitbox runs in the app’s own WSL2 distribution.'}
-    Ready in {(app.readyMs / 1000).toFixed(1)} s this launch.
   </p>
 
   <div class="hb-card">

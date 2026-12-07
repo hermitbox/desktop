@@ -50,7 +50,6 @@
         Update {app.update.status.version}
       </button>
     {/if}
-    {#if app.phase === 'ready'}<span class="hb-eyebrow">{app.url}</span>{/if}
   </header>
   {#if app.update.error && !app.update.dismissed}
     <div class="hb-banner hb-banner--danger update-alert" role="alert">
