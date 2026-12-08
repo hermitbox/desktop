@@ -22,15 +22,28 @@ export const WRITER = {
   ref: 'refs/heads/main',
   workflow: 'hermitbox/desktop/.github/workflows/build.yml@refs/heads/main',
 }
-const BUILD = /^\/desktop\/(\d+\.\d+\.\d+)\/([A-Za-z0-9._+-]{1,200})$/
+const STABLE_BUILD = /^\/desktop\/(\d+\.\d+\.\d+)\/([A-Za-z0-9._+-]{1,200})$/
+const NIGHTLY_BUILD =
+  /^\/desktop\/(\d+\.\d+\.\d+-nightly\.\d{8}\.[1-9]\d*)\/([A-Za-z0-9._+-]{1,200})$/
 const LATEST = '/desktop/downloads.json'
+const NIGHTLY = '/desktop/nightly.json'
 
-/** Whether a token's claims are those of the one workflow that may publish. */
-export function mayWrite(claims: Record<string, unknown>) {
+export type PublishChannel = 'stable' | 'nightly'
+
+/** Whether a token's claims are those of the one workflow that may publish on `channel`. */
+export function mayWrite(
+  claims: Record<string, unknown>,
+  channel: PublishChannel = 'stable',
+) {
+  const validEvent =
+    channel === 'nightly'
+      ? claims.event_name === 'schedule' ||
+        claims.event_name === 'workflow_dispatch'
+      : claims.event_name === 'push'
   return (
     claims.repository === WRITER.repository &&
     claims.ref === WRITER.ref &&
-    claims.event_name === 'push' &&
+    validEvent &&
     claims.job_workflow_ref === WRITER.workflow
   )
 }
@@ -49,7 +62,7 @@ const TYPES: Record<string, string> = {
 const type = (name: string) =>
   TYPES[name.split('.').pop() ?? ''] ?? 'application/octet-stream'
 
-async function writer(request: Request) {
+async function writer(request: Request, channel: PublishChannel) {
   const token = request.headers.get('authorization')?.replace(/^Bearer /, '')
   if (!token) return false
   try {
@@ -57,7 +70,7 @@ async function writer(request: Request) {
       issuer: ISSUER,
       audience: AUDIENCE,
     })
-    return mayWrite(payload)
+    return mayWrite(payload, channel)
   } catch {
     return false
   }
@@ -67,8 +80,12 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
     const path = url.pathname
-    const build = path.match(BUILD)
-    if (path !== LATEST && !build) return env.ASSETS.fetch(request)
+    const stableBuild = path.match(STABLE_BUILD)
+    const nightlyBuild = path.match(NIGHTLY_BUILD)
+    const build = stableBuild ?? nightlyBuild
+    const isNightly = path === NIGHTLY || nightlyBuild !== null
+    if (path !== LATEST && path !== NIGHTLY && !build)
+      return env.ASSETS.fetch(request)
     if (request.method === 'GET' || request.method === 'HEAD') {
       const key = path.slice(1)
       const object: R2Object | R2ObjectBody | null =
@@ -80,7 +97,7 @@ export default {
         'content-type': type(key),
         etag: object.httpEtag,
         'cache-control':
-          path === LATEST
+          path === LATEST || path === NIGHTLY
             ? 'public, max-age=60'
             : 'public, max-age=31536000, immutable',
       })
@@ -98,7 +115,8 @@ export default {
         status: 405,
         headers: { allow: 'GET, HEAD, PUT' },
       })
-    if (!(await writer(request)))
+    const channel: PublishChannel = isNightly ? 'nightly' : 'stable'
+    if (!(await writer(request, channel)))
       return new Response('Only hermitbox/desktop main builds publish here\n', {
         status: 403,
       })

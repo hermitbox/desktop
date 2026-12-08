@@ -17,8 +17,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 
+pub use verify::UpdateChannel;
+
 /// The production update feed (`infra/dl`).
 pub const FEED_URL: &str = "https://dl.hbx.sh/desktop/downloads.json";
+/// The opt-in nightly pre-release update feed (`infra/dl`).
+pub const NIGHTLY_FEED_URL: &str = "https://dl.hbx.sh/desktop/nightly.json";
+const CHANNEL_FILE: &str = "update-channel";
 
 /// The committed ML-DSA-65 public key for desktop releases (`keys/desktop-release.pem`).
 pub const RELEASE_KEY_PEM: &str = include_str!("../../../keys/desktop-release.pem");
@@ -44,18 +49,71 @@ pub struct Source {
     pub feed_url: String,
     pub public_key_pem: String,
     pub current_version: String,
+    pub channel: UpdateChannel,
 }
 
 impl Source {
-    /// The one source the shipped application uses: `dl.hbx.sh`, `keys/desktop-release.pem`, and
-    /// this build's `CARGO_PKG_VERSION`.
-    pub fn production() -> Self {
+    /// Feed configuration for `channel` on the production host using `CARGO_PKG_VERSION`.
+    pub fn for_channel(channel: UpdateChannel) -> Self {
+        let feed_url = match channel {
+            UpdateChannel::Stable => FEED_URL,
+            UpdateChannel::Nightly => NIGHTLY_FEED_URL,
+        };
         Self {
-            feed_url: FEED_URL.into(),
+            feed_url: feed_url.into(),
             public_key_pem: RELEASE_KEY_PEM.into(),
             current_version: env!("CARGO_PKG_VERSION").into(),
+            channel,
         }
     }
+
+    /// The one source the shipped application uses by default: `dl.hbx.sh`,
+    /// `keys/desktop-release.pem`, and this build's `CARGO_PKG_VERSION`.
+    pub fn production() -> Self {
+        Self::for_channel(UpdateChannel::Stable)
+    }
+}
+
+/// Reads the persisted update channel under `data_dir`, defaulting from the running build version.
+pub fn read_channel(data_dir: &Path) -> UpdateChannel {
+    match std::fs::read_to_string(data_dir.join(CHANNEL_FILE))
+        .ok()
+        .as_deref()
+        .map(str::trim)
+    {
+        Some("nightly") => UpdateChannel::Nightly,
+        Some("stable") => UpdateChannel::Stable,
+        _ => UpdateChannel::default_for_version(env!("CARGO_PKG_VERSION")),
+    }
+}
+
+/// Persists the chosen update channel under `data_dir` with owner-only directory creation.
+pub fn write_channel(data_dir: &Path, channel: UpdateChannel) -> Result<(), UpdateError> {
+    crate::make_dirs(data_dir, 0o700).map_err(|e| UpdateError::Io {
+        what: format!("creating {}", data_dir.display()),
+        source: e,
+    })?;
+    let label = match channel {
+        UpdateChannel::Stable => "stable",
+        UpdateChannel::Nightly => "nightly",
+    };
+    let path = data_dir.join(CHANNEL_FILE);
+    let tmp = data_dir.join(format!("{CHANNEL_FILE}.{}.tmp", std::process::id()));
+    if let Err(source) = std::fs::write(&tmp, format!("{label}\n")) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(UpdateError::Io {
+            what: format!("writing {}", tmp.display()),
+            source,
+        });
+    }
+    if let Err(source) = std::fs::rename(&tmp, &path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(UpdateError::Io {
+            what: format!("renaming {} to {}", tmp.display(), path.display()),
+            source,
+        });
+    }
+    Ok(())
 }
 
 /// One entry in `downloads.json`'s `files` array (`scripts/publish.sh`).
@@ -314,12 +372,23 @@ async fn fetch_manifest(
         .map_err(|e| UpdateError::InvalidManifest(format!("parsing {}: {e}", feed_url)))
 }
 
-/// Checks `source.feed_url` for a version newer than `source.current_version`.
+/// Checks `source.feed_url` for an eligible version for `source.channel`.
 pub async fn check(source: &Source) -> Result<UpdateStatus, UpdateError> {
     let feed_url = verify::check_feed_url(&source.feed_url)?;
     let client = http_client()?;
-    let manifest = fetch_manifest(&client, &feed_url).await?;
-    if !verify::is_newer(&source.current_version, &manifest.version)? {
+    let manifest = match fetch_manifest(&client, &feed_url).await {
+        Ok(manifest) => manifest,
+        Err(UpdateError::Status {
+            status: StatusCode::NOT_FOUND,
+            ..
+        }) if source.channel == UpdateChannel::Nightly => {
+            return Ok(UpdateStatus::UpToDate {
+                current: source.current_version.clone(),
+            });
+        }
+        Err(e) => return Err(e),
+    };
+    if !verify::is_eligible(&source.current_version, &manifest.version, source.channel)? {
         return Ok(UpdateStatus::UpToDate {
             current: source.current_version.clone(),
         });
@@ -468,7 +537,7 @@ pub async fn download_and_verify(
         "Checking dl.hbx.sh for a newer version",
     ));
     let manifest = fetch_manifest(&client, &feed_url).await?;
-    if !verify::is_newer(&source.current_version, &manifest.version)? {
+    if !verify::is_eligible(&source.current_version, &manifest.version, source.channel)? {
         return Err(UpdateError::NotNewer {
             current: source.current_version.clone(),
             available: manifest.version,
@@ -813,6 +882,7 @@ mod tests {
             feed_url: format!("{base}/desktop/downloads.json"),
             public_key_pem: pem,
             current_version: "0.1.3".into(),
+            channel: UpdateChannel::Stable,
         };
         let dir = tempfile::tempdir().unwrap();
         let verified = download_and_verify(&source, dir.path(), |_| {})
@@ -892,6 +962,7 @@ mod tests {
             feed_url: format!("{base}/downloads.json"),
             public_key_pem: pem,
             current_version: "0.1.3".into(),
+            channel: UpdateChannel::Stable,
         };
         let dir = tempfile::tempdir().unwrap();
         let err = download_and_verify(&source, dir.path(), |_| {})
@@ -1088,6 +1159,7 @@ mod tests {
             feed_url: format!("{}/downloads.json", srv.base),
             public_key_pem: RELEASE_KEY_PEM.into(),
             current_version: "0.1.3".into(),
+            channel: UpdateChannel::Stable,
         };
         assert_eq!(
             check(&source).await.unwrap(),
@@ -1095,5 +1167,55 @@ mod tests {
                 current: "0.1.3".into()
             }
         );
+    }
+
+    #[tokio::test]
+    async fn nightly_404_reports_up_to_date_and_stable_skips_prereleases() {
+        let srv = serve(HashMap::from([(
+            "/desktop/downloads.json".into(),
+            (
+                200,
+                serde_json::to_vec(&json!({ "version": "0.2.0-nightly.20261208.1", "files": [] }))
+                    .unwrap(),
+            ),
+        )]))
+        .await;
+        let nightly_missing = Source {
+            feed_url: format!("{}/desktop/nightly.json", srv.base),
+            public_key_pem: RELEASE_KEY_PEM.into(),
+            current_version: "0.1.7".into(),
+            channel: UpdateChannel::Nightly,
+        };
+        assert_eq!(
+            check(&nightly_missing).await.unwrap(),
+            UpdateStatus::UpToDate {
+                current: "0.1.7".into()
+            }
+        );
+        let stable_sees_pre = Source {
+            feed_url: format!("{}/desktop/downloads.json", srv.base),
+            public_key_pem: RELEASE_KEY_PEM.into(),
+            current_version: "0.1.7".into(),
+            channel: UpdateChannel::Stable,
+        };
+        assert_eq!(
+            check(&stable_sees_pre).await.unwrap(),
+            UpdateStatus::UpToDate {
+                current: "0.1.7".into()
+            }
+        );
+    }
+
+    #[test]
+    fn channel_preference_defaults_and_persists() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(
+            read_channel(dir.path()),
+            UpdateChannel::default_for_version(env!("CARGO_PKG_VERSION"))
+        );
+        write_channel(dir.path(), UpdateChannel::Nightly).unwrap();
+        assert_eq!(read_channel(dir.path()), UpdateChannel::Nightly);
+        write_channel(dir.path(), UpdateChannel::Stable).unwrap();
+        assert_eq!(read_channel(dir.path()), UpdateChannel::Stable);
     }
 }

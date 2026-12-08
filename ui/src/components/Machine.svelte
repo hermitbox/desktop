@@ -4,7 +4,7 @@
    * app's version and update state from dl.hbx.sh, with no new settings, and how to remove it all
    * (`Remove`). */
   import { onMount } from 'svelte'
-  import { app, checkUpdates, installUpdate } from '../lib/app.svelte'
+  import { app, checkUpdates, installUpdate, setUpdateChannel } from '../lib/app.svelte'
   import { hostDoctor } from '../lib/bridge'
   import Remove from './Remove.svelte'
 
@@ -30,6 +30,7 @@
   })
   const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`
   const busy = $derived(app.update.phase === 'installing' || app.update.phase === 'restarting')
+  const feedLabel = $derived(app.info?.update_channel === 'nightly' ? 'dl.hbx.sh (nightly)' : 'dl.hbx.sh')
 </script>
 
 <section class="wrap">
@@ -45,6 +46,15 @@
         {#if app.update.status?.kind === 'available'}
           <button class="hb-btn hb-btn--primary hb-btn--sm" disabled={busy} aria-busy={busy} onclick={() => void installUpdate()}>
             {busy ? (app.update.progress?.detail ?? 'Updating…') : `Update to ${app.update.status.version} and restart`}
+          </button>
+        {/if}
+        {#if app.info}
+          <button
+            class="hb-btn hb-btn--secondary hb-btn--sm"
+            disabled={app.update.phase !== 'idle'}
+            onclick={() => void setUpdateChannel(app.info?.update_channel === 'nightly' ? 'stable' : 'nightly')}
+          >
+            {app.info.update_channel === 'nightly' ? 'Switch to stable' : 'Try nightly'}
           </button>
         {/if}
         <button class="hb-btn hb-btn--secondary hb-btn--sm" disabled={app.update.phase !== 'idle'} aria-busy={app.update.phase === 'checking'} onclick={() => void checkUpdates(false)}>
@@ -67,17 +77,17 @@
         {/if}
       {:else if app.update.status?.kind === 'available'}
         <p class="muted" style="margin:0">
-          Version <span class="mono">{app.update.status.version}</span> is on dl.hbx.sh ({mb(app.update.status.bytes)}).
+          Version <span class="mono">{app.update.status.version}</span> is on {feedLabel} ({mb(app.update.status.bytes)}).
           Its SHA-512 and ML-DSA-65 statement are checked before anything installs.
         </p>
       {:else if app.update.status?.kind === 'manual'}
         <p class="muted" style="margin:0">
-          Version <span class="mono">{app.update.status.version}</span> is on dl.hbx.sh. {app.update.status.reason}
+          Version <span class="mono">{app.update.status.version}</span> is on {feedLabel}. {app.update.status.reason}
         </p>
       {:else if app.update.status?.kind === 'up-to-date'}
-        <p class="muted" style="margin:0">Up to date with dl.hbx.sh.</p>
+        <p class="muted" style="margin:0">Up to date with {feedLabel}.</p>
       {:else}
-        <p class="muted" style="margin:0">Checks dl.hbx.sh automatically on launch.</p>
+        <p class="muted" style="margin:0">Checks {feedLabel} automatically on launch.</p>
       {/if}
       {#if app.update.error}
         <div class="hb-banner hb-banner--danger" role="alert">
