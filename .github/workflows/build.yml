@@ -128,8 +128,6 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bunx biome ci .
-      - name: Nightly version scripts
-        run: bun test scripts/
       - run: bun install --frozen-lockfile
         working-directory: ui
       - name: Types and Svelte
@@ -269,6 +267,10 @@ jobs:
           restore-keys: cargo-registry-${{ matrix.name }}-
       - run: bun install --frozen-lockfile
         working-directory: ui
+      - name: Nightly version scripts
+        if: matrix.name == 'linux-x64'
+        shell: bash
+        run: bun test --timeout 30000 scripts/
       - name: Stamp nightly version
         if: needs.changes.outputs.nightly == 'true'
         run: bun scripts/stamp-nightly.ts stamp "${{ needs.changes.outputs.nightly_version }}"

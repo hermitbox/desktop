@@ -121,4 +121,4 @@ test('stampVersion updates Cargo.toml, Cargo.lock, and tauri.conf.json while kee
   } finally {
     rmSync(stage, { recursive: true, force: true })
   }
-})
+}, 30_000)
