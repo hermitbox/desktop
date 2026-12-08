@@ -141,7 +141,7 @@ test('readBaseVersion and stampVersion handle CRLF line endings', () => {
     )
     writeFileSync(
       join(stage, 'src-tauri/tauri.conf.json'),
-      JSON.stringify({ version: '0.1.7' }) + '\r\n',
+      `${JSON.stringify({ version: '0.1.7' })}\r\n`,
     )
     expect(readBaseVersion(join(stage, 'src-tauri/Cargo.toml'))).toBe('0.1.7')
     const nightly = '0.1.8-nightly.20261208.1'

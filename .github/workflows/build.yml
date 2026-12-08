@@ -152,7 +152,7 @@ jobs:
           bun test
           node build.mjs
           node test/machine.mjs test/downloads.fixture.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         if: always()
         with:
           name: window-shots
@@ -358,7 +358,7 @@ jobs:
             if ($s.SignerCertificate.Subject -ne 'CN=The Hermitbox Authors (self-signed)') { $bad++ }
           }
           if ($bad) { throw "$bad file(s) are not signed by the build's certificate" }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         if: needs.changes.outputs.package == 'true'
         with:
           name: app-${{ matrix.name }}
@@ -420,7 +420,7 @@ jobs:
             sudo tail -80 /root/.local/share/dev.hermitbox.desktop/hermitbox-up.log 2>/dev/null || true
             cp "$RUNNER_TEMP/self-test-root.json" "self-test-${{ matrix.name }}-root.json"
           fi
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/upload-artifact
         if: always() && needs.changes.outputs.package == 'true' && matrix.selftest
         with:
           name: self-test-${{ matrix.name }}
