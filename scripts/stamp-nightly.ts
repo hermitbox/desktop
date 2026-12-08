@@ -18,7 +18,7 @@ export const NIGHTLY_VERSION =
 
 export function readBaseVersion(cargoTomlPath: string): string {
   const text = readFileSync(cargoTomlPath, 'utf8')
-  const match = /^version = "([^"\n]+)"$/m.exec(text)
+  const match = /^version = "([^"\r\n]+)"\r?$/m.exec(text)
   if (!match || !SEMVER_CORE.test(match[1] ?? ''))
     throw new Error(
       `Expected stable X.Y.Z version in ${cargoTomlPath}, got ${match?.[1] ?? 'missing'}`,
@@ -32,26 +32,19 @@ export function stampVersion(root: string, nightlyVersion: string) {
 
   const cargoPath = join(root, 'src-tauri/Cargo.toml')
   const cargo = readFileSync(cargoPath, 'utf8')
-  const nextCargo = cargo.replace(
-    /^(\[package\]\nname = "hermitbox-desktop"\nversion = ")[^"\n]*(")/m,
-    `$1${nightlyVersion}$2`,
-  )
-  if (nextCargo === cargo && !cargo.includes(`version = "${nightlyVersion}"`))
+  const cargoPattern =
+    /^(\[package\]\r?\nname = "hermitbox-desktop"\r?\nversion = ")[^"\r\n]*(")/m
+  if (!cargoPattern.test(cargo))
     throw new Error(`Failed to stamp version in ${cargoPath}`)
-  writeFileSync(cargoPath, nextCargo)
+  writeFileSync(cargoPath, cargo.replace(cargoPattern, `$1${nightlyVersion}$2`))
 
   const lockPath = join(root, 'src-tauri/Cargo.lock')
   const lock = readFileSync(lockPath, 'utf8')
-  const nextLock = lock.replace(
-    /^(name = "hermitbox-desktop"\nversion = ")[^"\n]*(")/m,
-    `$1${nightlyVersion}$2`,
-  )
-  if (
-    nextLock === lock &&
-    !lock.includes(`name = "hermitbox-desktop"\nversion = "${nightlyVersion}"`)
-  )
+  const lockPattern =
+    /^(name = "hermitbox-desktop"\r?\nversion = ")[^"\r\n]*(")/m
+  if (!lockPattern.test(lock))
     throw new Error(`Failed to stamp hermitbox-desktop in ${lockPath}`)
-  writeFileSync(lockPath, nextLock)
+  writeFileSync(lockPath, lock.replace(lockPattern, `$1${nightlyVersion}$2`))
 
   const confPath = join(root, 'src-tauri/tauri.conf.json')
   const conf = JSON.parse(readFileSync(confPath, 'utf8')) as {

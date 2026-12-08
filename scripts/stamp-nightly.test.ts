@@ -13,7 +13,11 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { computeNightlyPlan, stampVersion } from './stamp-nightly.ts'
+import {
+  computeNightlyPlan,
+  readBaseVersion,
+  stampVersion,
+} from './stamp-nightly.ts'
 
 test('computeNightlyPlan bumps released versions, advances sequence, and skips unchanged commits', async () => {
   const shaA = 'a'.repeat(40)
@@ -122,3 +126,33 @@ test('stampVersion updates Cargo.toml, Cargo.lock, and tauri.conf.json while kee
     rmSync(stage, { recursive: true, force: true })
   }
 }, 30_000)
+
+test('readBaseVersion and stampVersion handle CRLF line endings', () => {
+  const stage = mkdtempSync(join(tmpdir(), 'hermitbox-desktop-crlf-'))
+  try {
+    mkdirSync(join(stage, 'src-tauri'), { recursive: true })
+    writeFileSync(
+      join(stage, 'src-tauri/Cargo.toml'),
+      '[package]\r\nname = "hermitbox-desktop"\r\nversion = "0.1.7"\r\n',
+    )
+    writeFileSync(
+      join(stage, 'src-tauri/Cargo.lock'),
+      '[[package]]\r\nname = "hermitbox-desktop"\r\nversion = "0.1.7"\r\n',
+    )
+    writeFileSync(
+      join(stage, 'src-tauri/tauri.conf.json'),
+      JSON.stringify({ version: '0.1.7' }) + '\r\n',
+    )
+    expect(readBaseVersion(join(stage, 'src-tauri/Cargo.toml'))).toBe('0.1.7')
+    const nightly = '0.1.8-nightly.20261208.1'
+    stampVersion(stage, nightly)
+    expect(readFileSync(join(stage, 'src-tauri/Cargo.toml'), 'utf8')).toBe(
+      `[package]\r\nname = "hermitbox-desktop"\r\nversion = "${nightly}"\r\n`,
+    )
+    expect(readFileSync(join(stage, 'src-tauri/Cargo.lock'), 'utf8')).toBe(
+      `[[package]]\r\nname = "hermitbox-desktop"\r\nversion = "${nightly}"\r\n`,
+    )
+  } finally {
+    rmSync(stage, { recursive: true, force: true })
+  }
+})
