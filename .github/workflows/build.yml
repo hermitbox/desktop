@@ -74,7 +74,9 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = schedule ] || { [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$NIGHTLY_INPUT" = true ]; }; then
             [ "$GITHUB_REF" = refs/heads/main ] || { echo "Nightly builds run only from main" >&2; exit 1; }
             platforms='[{"name":"linux-x64","os":"ubuntu-24.04","bundles":"appimage,deb,rpm","selftest":true},{"name":"macos-arm64","os":"macos-15","bundles":"app,dmg","selftest":false},{"name":"macos-x64","os":"macos-15-intel","bundles":"app,dmg","selftest":true},{"name":"windows-x64","os":"windows-2025","bundles":"nsis","selftest":true}]'
-            eval "$(bun scripts/stamp-nightly.ts compute | sed 's/^/comp_/')"
+            comp_out=$(bun scripts/stamp-nightly.ts compute)
+            [ -n "$comp_out" ]
+            eval "$(printf '%s\n' "$comp_out" | sed 's/^/comp_/')"
             if [ "$comp_skip" != true ] && [ "$comp_nightly" = true ]; then
               package=true
               nightly=true
