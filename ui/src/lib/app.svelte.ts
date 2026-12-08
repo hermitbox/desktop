@@ -10,10 +10,12 @@ import {
   hostInfo,
   hostStart,
   type Progress,
+  type UpdateChannel,
   type UpdateProgress,
   type UpdateStatus,
   updateCheck,
   updateInstall,
+  updateSetChannel,
 } from './bridge'
 
 export type SandboxView = ReturnType<Sandbox['toJSON']>
@@ -111,6 +113,21 @@ export async function installUpdate() {
   } catch (error) {
     app.update.phase = 'idle'
     app.update.progress = null
+    app.update.error = errorText(error)
+    app.update.dismissed = false
+  }
+}
+
+export async function setUpdateChannel(channel: UpdateChannel) {
+  if (app.update.phase === 'installing' || app.update.phase === 'restarting')
+    return
+  try {
+    const saved = await updateSetChannel(channel)
+    if (app.info) app.info = { ...app.info, update_channel: saved }
+    app.update.status = null
+    app.update.error = ''
+    await checkUpdates(false)
+  } catch (error) {
     app.update.error = errorText(error)
     app.update.dismissed = false
   }

@@ -46,6 +46,9 @@ fn run_update_selftest(args: &[String]) -> i32 {
             feed_url: feed,
             public_key_pem: pem,
             current_version: env!("CARGO_PKG_VERSION").into(),
+            channel: hermitbox_desktop::updater::UpdateChannel::default_for_version(env!(
+                "CARGO_PKG_VERSION"
+            )),
         };
         let data = hermitbox_desktop::data_dir();
         hermitbox_desktop::make_dirs(&data, 0o700).map_err(|e| e.to_string())?;

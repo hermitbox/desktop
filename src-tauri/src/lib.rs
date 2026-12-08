@@ -119,6 +119,7 @@ fn host_info(app: State<'_, App>) -> Value {
         "hermitbox": pins::PINS.hermitbox.version,
         "app": env!("CARGO_PKG_VERSION"),
         "uninstall": uninstall::command_line(),
+        "update_channel": updater::read_channel(&app.data),
     })
 }
 
@@ -314,16 +315,27 @@ async fn open_preview(
         .map_err(|e| e.to_string())
 }
 
-/// Checks dl.hbx.sh for a newer version of Hermitbox Desktop.
+/// Checks dl.hbx.sh for a newer eligible version of Hermitbox Desktop on the active channel.
 #[tauri::command]
-async fn update_check() -> Result<updater::UpdateStatus, String> {
-    updater::check(&updater::Source::production())
+async fn update_check(app: State<'_, App>) -> Result<updater::UpdateStatus, String> {
+    let channel = updater::read_channel(&app.data);
+    updater::check(&updater::Source::for_channel(channel))
         .await
         .map_err(|e| e.to_string())
 }
 
-/// Downloads the newer release for this platform, checks its SHA-512 and ML-DSA-65 statement
-/// against keys/desktop-release.pem, installs it, and exits so the updated app restarts.
+/// Switches and persists the update channel (`stable` or `nightly`).
+#[tauri::command]
+async fn update_set_channel(
+    app: State<'_, App>,
+    channel: updater::UpdateChannel,
+) -> Result<updater::UpdateChannel, String> {
+    updater::write_channel(&app.data, channel).map_err(|e| e.to_string())?;
+    Ok(channel)
+}
+
+/// Downloads the newer release for this platform on the active channel, checks its SHA-512 and
+/// ML-DSA-65 statement against keys/desktop-release.pem, installs it, and exits so it restarts.
 #[tauri::command]
 async fn update_install(
     handle: tauri::AppHandle,
@@ -335,9 +347,15 @@ async fn update_install(
     let report = |p: updater::UpdateProgress| {
         let _ = on_progress.send(p);
     };
-    let applied = updater::apply(&updater::Source::production(), &app.data, &[], report)
-        .await
-        .map_err(|e| e.to_string())?;
+    let channel = updater::read_channel(&app.data);
+    let applied = updater::apply(
+        &updater::Source::for_channel(channel),
+        &app.data,
+        &[],
+        report,
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         handle.exit(0);
@@ -364,6 +382,7 @@ pub fn run() {
             agent_disconnect,
             open_preview,
             update_check,
+            update_set_channel,
             update_install
         ])
         .build(tauri::generate_context!())

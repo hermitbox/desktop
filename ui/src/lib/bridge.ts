@@ -92,6 +92,7 @@ export type Progress = {
   done?: number | null
   total?: number | null
 }
+export type UpdateChannel = 'stable' | 'nightly'
 export type HostInfo = {
   os: string
   arch: string
@@ -100,6 +101,7 @@ export type HostInfo = {
   app: string
   /** The command that removes this app and everything it put here. */
   uninstall: string
+  update_channel: UpdateChannel
 }
 /** What an uninstall did (`uninstall::Outcome`). */
 export type Uninstalled = {
@@ -186,6 +188,8 @@ export const mcpServer = () =>
 export const openPreview = (url: string, title: string) =>
   invoke<void>('open_preview', { url, title })
 export const updateCheck = () => invoke<UpdateStatus>('update_check')
+export const updateSetChannel = (channel: UpdateChannel) =>
+  invoke<UpdateChannel>('update_set_channel', { channel })
 export async function updateInstall(onProgress: (p: UpdateProgress) => void) {
   const channel = new Channel<UpdateProgress>()
   channel.onmessage = onProgress

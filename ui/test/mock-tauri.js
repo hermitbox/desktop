@@ -114,6 +114,7 @@
             hermitbox: '0.2.10',
             app: '0.1.0',
             uninstall: "'/home/u/Hermitbox.AppImage' --uninstall",
+            update_channel: window.__updateChannel ?? 'stable',
           }
         case 'uninstall':
           send(args.onProgress, [
@@ -229,6 +230,9 @@
           }
         case 'update_check':
           return { kind: 'up-to-date', current: '0.1.0' }
+        case 'update_set_channel':
+          window.__updateChannel = args.channel
+          return window.__updateChannel
         case 'update_install':
           return {
             version: '0.1.1',

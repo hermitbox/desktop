@@ -53,11 +53,20 @@ cd "$dir"
 files='[]'
 : > SHA512SUMS
 seen=' '
+# Only this version's packages (Tauri puts the version in every name; RPM converts `-` in pre-releases), and never two for one target.
+base_ver=${version%%-*}
+pre_ver=${version#*-}
 for f in *; do
   set -- $(target "$f")
   [ $# -eq 2 ] || continue
-  # Only this version's packages (Tauri puts the version in every name), and never two for one target.
-  case $f in *"$version"*) ;; *) echo "skipping $f: not version $version"; continue ;; esac
+  case $f in
+    *"$version"*) ;;
+    *.rpm)
+      [ "$base_ver" != "$version" ] || { echo "skipping $f: not version $version"; continue; }
+      case $f in *"$base_ver"*"$pre_ver"*) ;; *) echo "skipping $f: not version $version"; continue ;; esac
+      ;;
+    *) echo "skipping $f: not version $version"; continue ;;
+  esac
   case $seen in *" $1 "*) echo "two packages for $1; refusing to publish" >&2; exit 1 ;; esac
   seen="$seen$1 "
   sum=$(sha512sum "$f" | cut -d' ' -f1)
@@ -84,13 +93,22 @@ for r in self-test-*.json; do
   tests=$(printf '%s' "$tests" | jq --arg n "${r#self-test-}" --slurpfile v "$r" \
     '. + {($n | rtrimstr(".json")): {ok: $v[0].ok, launchToShellMs: $v[0].launchToShellMs, totalMs: $v[0].totalMs}}')
 done
+channel=${DESKTOP_CHANNEL:-stable}
+feed_name=downloads.json
+if [ "$channel" = nightly ]; then
+  feed_name=nightly.json
+elif [ "$channel" != stable ]; then
+  echo "Unsupported DESKTOP_CHANNEL: $channel" >&2
+  exit 1
+fi
+feed_url="$base/desktop/$feed_name"
 dl_tmp=$(mktemp)
-dl_code=$(curl -sS --retry 3 -o "$dl_tmp" -w '%{http_code}' "$base/desktop/downloads.json")
+dl_code=$(curl -sS --retry 3 -o "$dl_tmp" -w '%{http_code}' "$feed_url")
 current=""
 if [ "$dl_code" = 200 ]; then
   current=$(jq -r '.version // empty' "$dl_tmp")
 elif [ "$dl_code" != 404 ]; then
-  echo "failed to read current downloads.json (HTTP $dl_code); refusing to publish" >&2
+  echo "failed to read current $feed_name (HTTP $dl_code); refusing to publish" >&2
   rm -f "$dl_tmp"
   exit 1
 fi
@@ -105,10 +123,10 @@ if [ -n "${RUNNER_TEMP:-}" ] && [ -n "${GITHUB_SHA:-}" ]; then
 fi
 [ -f "$root/keys/desktop-release.pem" ] && put "$root/keys/desktop-release.pem" desktop-release.pem
 jq -n --arg v "$version" --arg c "${GITHUB_SHA:-}" --arg t "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson f "$files" --argjson s "$tests" \
-  '{version: $v, commit: $c, publishedAt: $t, files: $f, selfTests: $s}' > downloads.json
+  '{version: $v, commit: $c, publishedAt: $t, files: $f, selfTests: $s}' > "$feed_name"
 if [ "$replace_feed" = 0 ]; then
-  echo "Published version $current is newer than $version; keeping downloads.json."
+  echo "Published version $current is newer than $version; keeping $feed_name."
   exit 0
 fi
-curl -fsS --retry 3 -X PUT -H "Authorization: Bearer $(token)" -H 'content-type: application/json' --data-binary @downloads.json "$base/desktop/downloads.json"
-cat downloads.json
+curl -fsS --retry 3 -X PUT -H "Authorization: Bearer $(token)" -H 'content-type: application/json' --data-binary "@$feed_name" "$feed_url"
+cat "$feed_name"

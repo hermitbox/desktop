@@ -14,9 +14,13 @@ if gh release view "v$version" --repo "$repo" >/dev/null 2>&1; then
   echo "v$version already has its GitHub release"
   exit 0
 fi
+is_nightly=false
+case "$version" in *-nightly.*) is_nightly=true ;; esac
 commit=${2:-}
 if [ -z "$commit" ]; then
-  commit=$(curl -fsSL "$base/desktop/downloads.json" | jq -r --arg v "$version" 'select(.version == $v) | .commit')
+  feed_name=downloads.json
+  [ "$is_nightly" = true ] && feed_name=nightly.json
+  commit=$(curl -fsSL "$base/desktop/$feed_name" | jq -r --arg v "$version" 'select(.version == $v) | .commit')
 fi
 [ -n "$commit" ] || { echo "No commit for $version: pass it, or publish it first" >&2; exit 1; }
 root=$(pwd)
@@ -53,11 +57,17 @@ openssl pkeyutl -verify -pubin -inkey desktop-release.pem -rawin -in <file>.stat
 \`\`\`
 NOTES
 latest_flag=""
-current=$(curl -fsSL "$base/desktop/downloads.json" 2>/dev/null | jq -r '.version // empty' || true)
-if [ -n "$current" ] && [ "$(bun -e 'console.log(Bun.semver.order(process.argv[1], process.argv[2]))' "$version" "$current")" = "-1" ]; then
-  latest_flag="--latest=false"
+release_title="Hermitbox Desktop $version"
+if [ "$is_nightly" = true ]; then
+  latest_flag="--prerelease --latest=false"
+  release_title="Hermitbox Desktop $version (nightly)"
+else
+  current=$(curl -fsSL "$base/desktop/downloads.json" 2>/dev/null | jq -r '.version // empty' || true)
+  if [ -n "$current" ] && [ "$(bun -e 'console.log(Bun.semver.order(process.argv[1], process.argv[2]))' "$version" "$current")" = "-1" ]; then
+    latest_flag="--latest=false"
+  fi
 fi
 # shellcheck disable=SC2086
 gh release create "v$version" $files --repo "$repo" --target "$commit" $latest_flag \
-  --title "Hermitbox Desktop $version" --notes-file notes.md
+  --title "$release_title" --notes-file notes.md
 echo "released v$version on $commit"

@@ -6,12 +6,33 @@
 use crate::updater::UpdateError;
 use ml_dsa::{EncodedSignature, MlDsa65, Signature, VerifyingKey};
 use semver::Version;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha512};
 use spki::DecodePublicKey;
 use url::{Host, Url};
 
 /// First line of every signed desktop release statement (`scripts/publish.sh`).
 pub const STATEMENT_HEADER: &str = "hermitbox-desktop release";
+
+/// Release update channel selectable by the user.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateChannel {
+    #[default]
+    Stable,
+    Nightly,
+}
+
+impl UpdateChannel {
+    /// Default channel implied by a running build version before explicit user preference exists.
+    pub fn default_for_version(version: &str) -> Self {
+        if version.contains("-nightly.") {
+            Self::Nightly
+        } else {
+            Self::Stable
+        }
+    }
+}
 
 /// Expected byte length of an ML-DSA-65 signature, from the `ml-dsa` parameter set (FIPS 204).
 pub fn signature_len() -> usize {
@@ -99,6 +120,41 @@ pub fn is_newer(current: &str, candidate: &str) -> Result<bool, UpdateError> {
         reason: e.to_string(),
     })?;
     Ok(cand > cur)
+}
+
+/// Returns `true` when `candidate` should be offered when installing from `channel`.
+/// On `Stable`, prereleases are refused and switching back from a nightly pre-release allows the
+/// immediately preceding stable patch (or newer) while rejecting ancient rollback replays.
+pub fn is_eligible(
+    current: &str,
+    candidate: &str,
+    channel: UpdateChannel,
+) -> Result<bool, UpdateError> {
+    let cur = Version::parse(current).map_err(|e| UpdateError::InvalidVersion {
+        what: "installed version",
+        value: current.into(),
+        reason: e.to_string(),
+    })?;
+    let cand = Version::parse(candidate).map_err(|e| UpdateError::InvalidVersion {
+        what: "feed version",
+        value: candidate.into(),
+        reason: e.to_string(),
+    })?;
+    match channel {
+        UpdateChannel::Stable => {
+            if !cand.pre.is_empty() {
+                return Ok(false);
+            }
+            if cur.pre.is_empty() {
+                return Ok(cand > cur);
+            }
+            Ok(cand > cur
+                || (cand.major == cur.major
+                    && cand.minor == cur.minor
+                    && cand.patch.saturating_add(1) >= cur.patch))
+        }
+        UpdateChannel::Nightly => Ok(cand > cur),
+    }
 }
 
 /// Whether `url` points to this machine's loopback interface (the only place plain HTTP is
@@ -263,6 +319,48 @@ mod tests {
         assert!(!is_newer("0.1.3", "0.1.3").unwrap());
         assert!(!is_newer("0.1.3", "0.1.2").unwrap());
         assert!(is_newer("0.1.3", "not-a-version").is_err());
+    }
+
+    #[test]
+    fn channel_eligibility_enforces_stable_opt_in_and_safe_rollback() {
+        // Stable ignores prereleases and older versions.
+        assert!(!is_eligible("0.1.7", "0.1.8-nightly.20261208.1", UpdateChannel::Stable).unwrap());
+        assert!(is_eligible("0.1.7", "0.1.8", UpdateChannel::Stable).unwrap());
+        assert!(!is_eligible("0.1.7", "0.1.6", UpdateChannel::Stable).unwrap());
+
+        // Nightly advances along nightlies and takes newer stable builds.
+        assert!(is_eligible("0.1.7", "0.1.8-nightly.20261208.1", UpdateChannel::Nightly).unwrap());
+        assert!(
+            is_eligible(
+                "0.1.8-nightly.20261208.1",
+                "0.1.8-nightly.20261208.2",
+                UpdateChannel::Nightly,
+            )
+            .unwrap()
+        );
+        assert!(
+            !is_eligible(
+                "0.1.8-nightly.20261208.2",
+                "0.1.8-nightly.20261208.1",
+                UpdateChannel::Nightly,
+            )
+            .unwrap()
+        );
+        assert!(is_eligible("0.1.8-nightly.20261208.2", "0.1.8", UpdateChannel::Nightly).unwrap());
+
+        // Switching from nightly back to stable permits current stable patch (N - 1) but not older.
+        assert!(is_eligible("0.1.8-nightly.20261208.2", "0.1.7", UpdateChannel::Stable).unwrap());
+        assert!(!is_eligible("0.1.8-nightly.20261208.2", "0.1.6", UpdateChannel::Stable).unwrap());
+        assert!(!is_eligible("0.1.8-nightly.20261208.2", "0.1.0", UpdateChannel::Stable).unwrap());
+
+        assert_eq!(
+            UpdateChannel::default_for_version("0.1.7"),
+            UpdateChannel::Stable
+        );
+        assert_eq!(
+            UpdateChannel::default_for_version("0.1.8-nightly.20261208.1"),
+            UpdateChannel::Nightly
+        );
     }
 
     #[test]
